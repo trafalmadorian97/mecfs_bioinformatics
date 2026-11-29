@@ -7,7 +7,7 @@ window of the protein's gene, from Sun et al. 2023 ST3 hg38 gene coordinates) --
 config. Run the task twice to get both variant sets.
 
 All proteins share one variant-index row order, so the index<->LD-score alignment, LD scores, M and
-jackknife blocks are built once (PppLdscContext), the trait is aligned onto that set once
+jackknife blocks are built once (ProteinLdscContext), the trait is aligned onto that set once
 (align_trait_to_context) and its heritability estimated once (estimate_trait_context), and the
 per-protein work is a cheap batched weighted regression pair -- h2_protein and the trait-protein
 covariance (batched_rg). Following the GenomicSEM convention, the trait heritability is computed on
@@ -44,6 +44,23 @@ from mecfs_bio.build_system.task.base_task import (
     GeneratingTask,
     Task,
 )
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_rg import (
+    BatchedRgResult,
+    TraitLdscContext,
+    batched_rg,
+    estimate_trait_context,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
+    read_gene_coords,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
+    ProteinLdscContext,
+    build_cis_mask,
+    build_protein_ldsc_context,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.trait_alignment import (
+    align_trait_to_context,
+)
 from mecfs_bio.build_system.task.pipes.data_processing_pipe import DataProcessingPipe
 from mecfs_bio.build_system.task.pipes.identity_pipe import IdentityPipe
 from mecfs_bio.build_system.task.ppp_database.build_slim_protein_parquet_task import (
@@ -52,19 +69,6 @@ from mecfs_bio.build_system.task.ppp_database.build_slim_protein_parquet_task im
 from mecfs_bio.build_system.task.ppp_database.protein_sample_size_task import (
     PppProteinSampleSizeTask,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_rg import (
-    BatchedRgResult,
-    TraitLdscContext,
-    batched_rg,
-    estimate_trait_context,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import read_gene_coords
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_ldsc_context import (
-    PppLdscContext,
-    build_cis_mask,
-    build_ppp_ldsc_context,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.trait_alignment import align_trait_to_context
 from mecfs_bio.build_system.task.task_util import produces_dataframe
 from mecfs_bio.build_system.wf.base_wf import WF
 from mecfs_bio.constants.gwaslab_constants import (
@@ -82,7 +86,7 @@ from mecfs_bio.constants.ppp_database_constants import (
     Oid,
     SynID,
 )
-from mecfs_bio.constants.ppp_ldsc_constants import (
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_N_SAMPLE_SIZE_COL,
     PPP_N_SYNID_COL,
     PPP_RG_GCOV_COL,
@@ -99,9 +103,9 @@ from mecfs_bio.constants.ppp_ldsc_constants import (
     PPP_RG_RG_SE_COL,
     PPP_RG_RG_Z_COL,
     PPP_RG_VARIANT_SET_COL,
-    PPP_VARIANT_SET_ALL,
-    PPP_VARIANT_SET_CIS_EXCLUDED,
-    PppVariantSet,
+    PROTEIN_VARIANT_SET_ALL,
+    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
+    ProteinVariantSet,
 )
 from mecfs_bio.constants.vocabulary_classes.genomic_interval import GenomicInterval
 
@@ -126,7 +130,7 @@ _CONTEXT_VARIANT_COLUMNS = [
 # Stable phrase in the st3_task/variant_set invariant, shared with the tests.
 ST3_VARIANT_SET_MISMATCH_ERR = (
     f"gene_coords_task is required if and only if variant_set is "
-    f"{PPP_VARIANT_SET_CIS_EXCLUDED}"
+    f"{PROTEIN_VARIANT_SET_CIS_EXCLUDED}"
 )
 
 
@@ -152,7 +156,7 @@ def _read_sample_sizes(
 
 @frozen(slots=True)
 class PppRgConfig:
-    variant_set: PppVariantSet = PPP_VARIANT_SET_ALL
+    variant_set: ProteinVariantSet = PROTEIN_VARIANT_SET_ALL
     # Constant trait N used only when the trait sumstats lack a per-SNP N column.
     trait_total_sample_size: int | None = None
     drop_strand_ambiguous: bool = True
@@ -192,7 +196,7 @@ class PppProteinCrossTraitRgTask(GeneratingTask):
 
     def __attrs_post_init__(self) -> None:
         assert (self.gene_coords_task is not None) == (
-            self.config.variant_set == PPP_VARIANT_SET_CIS_EXCLUDED
+            self.config.variant_set == PROTEIN_VARIANT_SET_CIS_EXCLUDED
         ), ST3_VARIANT_SET_MISMATCH_ERR
 
     @property
@@ -210,7 +214,7 @@ class PppProteinCrossTraitRgTask(GeneratingTask):
 
     def execute(self, scratch_dir: Path, fetch: Fetch, wf: WF) -> Asset:
         index_df = _read_index(self.index_task, fetch)
-        context = build_ppp_ldsc_context(
+        context = build_protein_ldsc_context(
             index_df=index_df,
             ld_df=_read_table(self.ld_scores_task, fetch),
             drop_strand_ambiguous=self.config.drop_strand_ambiguous,
@@ -357,7 +361,7 @@ def _get_trait_columns(trait_lazy_df: narwhals.LazyFrame) -> list[str]:
 
 def _build_trait_context(
     trait_task: Task,
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     context_variants: pl.DataFrame,
     config: PppRgConfig,
     fetch: Fetch,
@@ -392,18 +396,18 @@ def _build_trait_context(
 def _proteins_to_process(
     protein_tasks: tuple[BuildSlimProteinParquetTask, ...],
     gene_coords: dict[Oid, GenomicInterval],
-    variant_set: PppVariantSet,
+    variant_set: ProteinVariantSet,
 ) -> list[BuildSlimProteinParquetTask]:
     """In cis-excluded mode, skip proteins with no ST3 gene coordinates (no cis window to
     exclude); in all-variants mode, keep every protein."""
-    if variant_set == PPP_VARIANT_SET_ALL:
+    if variant_set == PROTEIN_VARIANT_SET_ALL:
         return list(protein_tasks)
     return [task for task in protein_tasks if task.protein.oid in gene_coords]
 
 
 def _process_batch(
     batch: list[BuildSlimProteinParquetTask],
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     trait_ctx: TraitLdscContext,
     sample_sizes: dict[SynID, int],
     gene_coords: dict[Oid, GenomicInterval],
@@ -422,7 +426,7 @@ def _process_batch(
 
     exclude = (
         _build_cis_exclude(oids, context, gene_coords, config.cis_window_bp)
-        if config.variant_set == PPP_VARIANT_SET_CIS_EXCLUDED
+        if config.variant_set == PROTEIN_VARIANT_SET_CIS_EXCLUDED
         else None
     )
     res = batched_rg(
@@ -441,7 +445,7 @@ def _process_batch(
 
 
 def _read_protein_z(
-    protein_task: BuildSlimProteinParquetTask, context: PppLdscContext, fetch: Fetch
+    protein_task: BuildSlimProteinParquetTask, context: ProteinLdscContext, fetch: Fetch
 ) -> np.ndarray:
     """Signed protein z-score (BETA/SE, index-effect-allele oriented) at the context SNPs."""
     frame = (
@@ -462,7 +466,7 @@ def _read_protein_z(
 
 def _build_cis_exclude(
     oids: list[Oid],
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     gene_coords: dict[Oid, GenomicInterval],
     cis_window_bp: int,
 ) -> np.ndarray:

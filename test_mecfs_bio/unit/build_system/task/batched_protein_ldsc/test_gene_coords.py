@@ -3,7 +3,7 @@
 import polars as pl
 import pytest
 
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
     ST3_GENE_CHROM_COL,
     ST3_GENE_END_COL,
     ST3_GENE_START_COL,

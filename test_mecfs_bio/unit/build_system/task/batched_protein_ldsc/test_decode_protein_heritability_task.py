@@ -13,6 +13,10 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
     DataFrameReadSpec,
 )
 from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import batched_h2
+from mecfs_bio.build_system.task.batched_protein_ldsc.decode_protein_heritability_task import (
+    DecodeProteinHeritabilityTask,
+)
 from mecfs_bio.build_system.task.consolidate_ld_scores_task import (
     LD_SCORE_CHROM_COL,
     LD_SCORE_LD_SCORE_COL,
@@ -27,10 +31,6 @@ from mecfs_bio.build_system.task.decode_database.decode_somascan_protein import 
     DecodeSomascanProtein,
 )
 from mecfs_bio.build_system.task.fake_task import FakeTask
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import batched_h2
-from mecfs_bio.build_system.task.ppp_ldsc.decode_protein_heritability_task import (
-    DecodeProteinHeritabilityTask,
-)
 from mecfs_bio.build_system.task.susie_stacked_plot_task import (
     GENE_INFO_CHROM_COL,
     GENE_INFO_END_COL,
@@ -56,12 +56,12 @@ from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_SE_COL,
 )
 from mecfs_bio.constants.ppp_database_constants import PPP_INDEX_IS_STRAND_AMBIGUOUS_COL
-from mecfs_bio.constants.ppp_ldsc_constants import (
-    PPP_H2_H2_COL,
-    PPP_H2_N_BAR_COL,
-    PPP_H2_VARIANT_SET_COL,
-    PPP_VARIANT_SET_ALL,
-    PPP_VARIANT_SET_CIS_EXCLUDED,
+from mecfs_bio.constants.protein_ldsc_constants import (
+    PROTEIN_H2_H2_COL,
+    PROTEIN_H2_N_BAR_COL,
+    PROTEIN_H2_VARIANT_SET_COL,
+    PROTEIN_VARIANT_SET_ALL,
+    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
 )
 
 _N_SNPS = 3_000
@@ -213,22 +213,26 @@ def test_decode_h2_uses_median_n_and_matches_ppp_kernel(tmp_path: Path) -> None:
         rows = table.filter(
             pl.col(DECODE_H2_PROTEIN_ID_COL) == str(protein_task.protein.seq_id)
         )
-        all_row = rows.filter(pl.col(PPP_H2_VARIANT_SET_COL) == PPP_VARIANT_SET_ALL)
-        assert all_row[PPP_H2_N_BAR_COL].item() == pytest.approx(np.median(n))
+        all_row = rows.filter(
+            pl.col(PROTEIN_H2_VARIANT_SET_COL) == PROTEIN_VARIANT_SET_ALL
+        )
+        assert all_row[PROTEIN_H2_N_BAR_COL].item() == pytest.approx(np.median(n))
         assert all_row[DECODE_H2_N_P05_COL].item() == pytest.approx(
             np.quantile(n, 0.05)
         )
         assert all_row[DECODE_H2_N_P95_COL].item() == pytest.approx(
             np.quantile(n, 0.95)
         )
-        assert all_row[PPP_H2_H2_COL].item() == pytest.approx(expected.h2[0], rel=1e-9)
+        assert all_row[PROTEIN_H2_H2_COL].item() == pytest.approx(
+            expected.h2[0], rel=1e-9
+        )
 
     variant_sets = dict(
         table.group_by(DECODE_H2_PROTEIN_ID_COL)
-        .agg(pl.col(PPP_H2_VARIANT_SET_COL).sort())
+        .agg(pl.col(PROTEIN_H2_VARIANT_SET_COL).sort())
         .rows()
     )
     assert variant_sets == {
-        "1-1": [PPP_VARIANT_SET_ALL, PPP_VARIANT_SET_CIS_EXCLUDED],
-        "2-1": [PPP_VARIANT_SET_ALL],
+        "1-1": [PROTEIN_VARIANT_SET_ALL, PROTEIN_VARIANT_SET_CIS_EXCLUDED],
+        "2-1": [PROTEIN_VARIANT_SET_ALL],
     }

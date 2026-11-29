@@ -42,6 +42,10 @@ from mecfs_bio.build_system.meta.read_spec.read_sumstats import read_sumstats
 from mecfs_bio.build_system.meta.result_directory_meta import ResultDirectoryMeta
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.trait_alignment import (
+    TraitAligned,
+    align_trait_to_context,
+)
 from mecfs_bio.build_system.task.fast_ct_ldsc.alignment_guards import (
     AlignmentDiagnostics,
     AlignmentGuards,
@@ -54,10 +58,6 @@ from mecfs_bio.build_system.task.fast_ct_ldsc.variant_index_task import (
 )
 from mecfs_bio.build_system.task.gwaslab.gwaslab_genetic_corr_by_ct_ldsc_task import (
     SumstatsSource,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.trait_alignment import (
-    TraitAligned,
-    align_trait_to_context,
 )
 from mecfs_bio.build_system.task.task_util import produces_dataframe
 from mecfs_bio.build_system.wf.base_wf import WF

@@ -6,7 +6,9 @@ import pandas as pd
 import polars as pl
 import pytest
 
-from mecfs_bio.build_system.task.ppp_ldsc.trait_alignment import align_trait_to_context
+from mecfs_bio.build_system.task.batched_protein_ldsc.trait_alignment import (
+    align_trait_to_context,
+)
 from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_BETA_COL,
     GWASLAB_CHROM_COL,

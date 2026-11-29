@@ -4,7 +4,7 @@ Per-protein SNP heritability for the UKB-PPP database via batched LD-score regre
 For every protein this produces two heritabilities: one on all regression variants, and one
 excluding cis variants (within a window of the protein's gene, from Sun et al. 2023 ST3 hg38
 gene coordinates). All proteins share one variant-index row order, so the index<->LD-score
-alignment, LD scores, M and jackknife blocks are built once (PppLdscContext) and the per-
+alignment, LD scores, M and jackknife blocks are built once (ProteinLdscContext) and the per-
 protein work is a cheap batched weighted regression (batched_ldsc_h2).
 
 Output: a long table with two rows per protein (all_variants / cis_excluded), except proteins
@@ -34,24 +34,28 @@ from mecfs_bio.build_system.task.base_task import (
     GeneratingTask,
     Task,
 )
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
+    BatchedH2Result,
+    batched_h2,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
+    read_gene_coords,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.heritability_common import (
+    PppHeritabilityConfig,
+    build_cis_exclude,
+    build_context,
+    read_table,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
+    ProteinLdscContext,
+)
 from mecfs_bio.build_system.task.ppp_database.build_slim_protein_parquet_task import (
     BuildSlimProteinParquetTask,
 )
 from mecfs_bio.build_system.task.ppp_database.protein_sample_size_task import (
     PppProteinSampleSizeTask,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import (
-    BatchedH2Result,
-    batched_h2,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import read_gene_coords
-from mecfs_bio.build_system.task.ppp_ldsc.heritability_common import (
-    PppHeritabilityConfig,
-    build_cis_exclude,
-    build_context,
-    read_table,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_ldsc_context import PppLdscContext
 from mecfs_bio.build_system.task.task_util import produces_dataframe
 from mecfs_bio.build_system.wf.base_wf import WF
 from mecfs_bio.constants.gwaslab_constants import (
@@ -63,21 +67,21 @@ from mecfs_bio.constants.ppp_database_constants import (
     Oid,
     SynID,
 )
-from mecfs_bio.constants.ppp_ldsc_constants import (
-    PPP_H2_GENE_COL,
-    PPP_H2_H2_COL,
-    PPP_H2_H2_SE_COL,
-    PPP_H2_INTERCEPT_COL,
-    PPP_H2_LAMBDA_GC_COL,
-    PPP_H2_MEAN_CHI2_COL,
-    PPP_H2_N_BAR_COL,
-    PPP_H2_N_SNPS_COL,
-    PPP_H2_OID_COL,
-    PPP_H2_VARIANT_SET_COL,
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_N_SAMPLE_SIZE_COL,
     PPP_N_SYNID_COL,
-    PPP_VARIANT_SET_ALL,
-    PPP_VARIANT_SET_CIS_EXCLUDED,
+    PROTEIN_H2_GENE_COL,
+    PROTEIN_H2_H2_COL,
+    PROTEIN_H2_H2_SE_COL,
+    PROTEIN_H2_INTERCEPT_COL,
+    PROTEIN_H2_LAMBDA_GC_COL,
+    PROTEIN_H2_MEAN_CHI2_COL,
+    PROTEIN_H2_N_BAR_COL,
+    PROTEIN_H2_N_SNPS_COL,
+    PROTEIN_H2_OID_COL,
+    PROTEIN_H2_VARIANT_SET_COL,
+    PROTEIN_VARIANT_SET_ALL,
+    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
 )
 from mecfs_bio.constants.vocabulary_classes.genomic_interval import GenomicInterval
 
@@ -225,7 +229,7 @@ def _read_sample_sizes(
 
 def _process_batch(
     batch: list[BuildSlimProteinParquetTask],
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     sample_sizes: dict[SynID, int] | None,
     gene_coords: dict[Oid, GenomicInterval],
     config: PppHeritabilityConfig,
@@ -265,7 +269,7 @@ def _process_batch(
     rows: list[dict] = []
     for j in range(len(oids)):
         rows.append(
-            _make_row(oids[j], genes[j], n_arr[j], PPP_VARIANT_SET_ALL, all_res, j)
+            _make_row(oids[j], genes[j], n_arr[j], PROTEIN_VARIANT_SET_ALL, all_res, j)
         )
         if has_coords[j]:
             rows.append(
@@ -273,7 +277,7 @@ def _process_batch(
                     oids[j],
                     genes[j],
                     n_arr[j],
-                    PPP_VARIANT_SET_CIS_EXCLUDED,
+                    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
                     cis_excluded_res,
                     j,
                 )
@@ -283,7 +287,7 @@ def _process_batch(
 
 def _read_protein_chi2(
     protein_task: BuildSlimProteinParquetTask,
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     fetch: Fetch,
     *,
     read_sample_size: bool,
@@ -330,14 +334,14 @@ def _make_row(
     j: int,
 ) -> dict:
     return {
-        PPP_H2_OID_COL: oid,
-        PPP_H2_GENE_COL: gene,
-        PPP_H2_VARIANT_SET_COL: variant_set,
-        PPP_H2_H2_COL: float(res.h2[j]),
-        PPP_H2_H2_SE_COL: float(res.h2_se[j]),
-        PPP_H2_INTERCEPT_COL: float(res.intercept[j]),
-        PPP_H2_MEAN_CHI2_COL: float(res.mean_chi2[j]),
-        PPP_H2_LAMBDA_GC_COL: float(res.lambda_gc[j]),
-        PPP_H2_N_SNPS_COL: int(res.n_snps[j]),
-        PPP_H2_N_BAR_COL: float(n),
+        PROTEIN_H2_OID_COL: oid,
+        PROTEIN_H2_GENE_COL: gene,
+        PROTEIN_H2_VARIANT_SET_COL: variant_set,
+        PROTEIN_H2_H2_COL: float(res.h2[j]),
+        PROTEIN_H2_H2_SE_COL: float(res.h2_se[j]),
+        PROTEIN_H2_INTERCEPT_COL: float(res.intercept[j]),
+        PROTEIN_H2_MEAN_CHI2_COL: float(res.mean_chi2[j]),
+        PROTEIN_H2_LAMBDA_GC_COL: float(res.lambda_gc[j]),
+        PROTEIN_H2_N_SNPS_COL: int(res.n_snps[j]),
+        PROTEIN_H2_N_BAR_COL: float(n),
     }

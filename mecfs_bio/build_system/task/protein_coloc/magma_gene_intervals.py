@@ -18,7 +18,7 @@ Rules, per protein:
 import polars as pl
 from attrs import frozen
 
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import parse_chrom
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import parse_chrom
 from mecfs_bio.build_system.task.susie_stacked_plot_task import (
     GENE_INFO_CHROM_COL,
     GENE_INFO_END_COL,

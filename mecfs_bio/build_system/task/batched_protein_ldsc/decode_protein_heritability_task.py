@@ -28,6 +28,19 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
 from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import GeneratingTask, Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
+    BatchedH2Result,
+    batched_h2,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.heritability_common import (
+    PppHeritabilityConfig,
+    build_cis_exclude,
+    build_context,
+    read_table,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
+    ProteinLdscContext,
+)
 from mecfs_bio.build_system.task.decode_database.build_decode_somascan_protein_task import (
     DECODE_SLIM_MEMBER,
     BuildDecodeSomascanProteinTask,
@@ -35,17 +48,6 @@ from mecfs_bio.build_system.task.decode_database.build_decode_somascan_protein_t
 from mecfs_bio.build_system.task.directory_member_dataframe import (
     scan_directory_member,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import (
-    BatchedH2Result,
-    batched_h2,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.heritability_common import (
-    PppHeritabilityConfig,
-    build_cis_exclude,
-    build_context,
-    read_table,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_ldsc_context import PppLdscContext
 from mecfs_bio.build_system.task.protein_coloc.decode_gene_coords_reader import (
     DecodeGeneCoordsReader,
 )
@@ -61,21 +63,21 @@ from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_SAMPLE_SIZE_COLUMN,
     GWASLAB_SE_COL,
 )
-from mecfs_bio.constants.ppp_ldsc_constants import (
-    PPP_H2_GENE_COL,
-    PPP_H2_H2_COL,
-    PPP_H2_H2_SE_COL,
-    PPP_H2_INTERCEPT_COL,
-    PPP_H2_LAMBDA_GC_COL,
-    PPP_H2_MEAN_CHI2_COL,
-    PPP_H2_N_BAR_COL,
-    PPP_H2_N_SNPS_COL,
-    PPP_H2_VARIANT_SET_COL,
-    PPP_VARIANT_SET_ALL,
-    PPP_VARIANT_SET_CIS_EXCLUDED,
-    PppVariantSet,
-)
 from mecfs_bio.constants.protein_coloc_constants import ProteinId
+from mecfs_bio.constants.protein_ldsc_constants import (
+    PROTEIN_H2_GENE_COL,
+    PROTEIN_H2_H2_COL,
+    PROTEIN_H2_H2_SE_COL,
+    PROTEIN_H2_INTERCEPT_COL,
+    PROTEIN_H2_LAMBDA_GC_COL,
+    PROTEIN_H2_MEAN_CHI2_COL,
+    PROTEIN_H2_N_BAR_COL,
+    PROTEIN_H2_N_SNPS_COL,
+    PROTEIN_H2_VARIANT_SET_COL,
+    PROTEIN_VARIANT_SET_ALL,
+    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
+    ProteinVariantSet,
+)
 from mecfs_bio.constants.vocabulary_classes.genomic_interval import GenomicInterval
 
 logger = structlog.get_logger()
@@ -189,7 +191,7 @@ class DecodeProteinHeritabilityTask(GeneratingTask):
 
 
 def _read_protein(
-    task: BuildDecodeSomascanProteinTask, context: PppLdscContext, fetch: Fetch
+    task: BuildDecodeSomascanProteinTask, context: ProteinLdscContext, fetch: Fetch
 ) -> _ProteinStats:
     """The protein's chi^2 at the context variants and the spread of its N there."""
     frame = (
@@ -217,7 +219,7 @@ def _read_protein(
 
 def _process_batch(
     batch: list[BuildDecodeSomascanProteinTask],
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     gene_coords: dict[ProteinId, GenomicInterval],
     config: PppHeritabilityConfig,
     fetch: Fetch,
@@ -239,10 +241,12 @@ def _process_batch(
     )
     rows: list[dict] = []
     for j, task in enumerate(batch):
-        rows.append(_make_row(task, stats[j].n, PPP_VARIANT_SET_ALL, all_res, j))
+        rows.append(_make_row(task, stats[j].n, PROTEIN_VARIANT_SET_ALL, all_res, j))
         if protein_ids[j] in gene_coords:
             rows.append(
-                _make_row(task, stats[j].n, PPP_VARIANT_SET_CIS_EXCLUDED, cis_res, j)
+                _make_row(
+                    task, stats[j].n, PROTEIN_VARIANT_SET_CIS_EXCLUDED, cis_res, j
+                )
             )
     return rows
 
@@ -250,21 +254,21 @@ def _process_batch(
 def _make_row(
     task: BuildDecodeSomascanProteinTask,
     n: _ProteinN,
-    variant_set: PppVariantSet,
+    variant_set: ProteinVariantSet,
     res: BatchedH2Result,
     j: int,
 ) -> dict:
     return {
         DECODE_H2_PROTEIN_ID_COL: str(task.protein.seq_id),
-        PPP_H2_GENE_COL: task.protein.gene_symbol,
-        PPP_H2_VARIANT_SET_COL: variant_set,
-        PPP_H2_H2_COL: float(res.h2[j]),
-        PPP_H2_H2_SE_COL: float(res.h2_se[j]),
-        PPP_H2_INTERCEPT_COL: float(res.intercept[j]),
-        PPP_H2_MEAN_CHI2_COL: float(res.mean_chi2[j]),
-        PPP_H2_LAMBDA_GC_COL: float(res.lambda_gc[j]),
-        PPP_H2_N_SNPS_COL: int(res.n_snps[j]),
-        PPP_H2_N_BAR_COL: n.median,
+        PROTEIN_H2_GENE_COL: task.protein.gene_symbol,
+        PROTEIN_H2_VARIANT_SET_COL: variant_set,
+        PROTEIN_H2_H2_COL: float(res.h2[j]),
+        PROTEIN_H2_H2_SE_COL: float(res.h2_se[j]),
+        PROTEIN_H2_INTERCEPT_COL: float(res.intercept[j]),
+        PROTEIN_H2_MEAN_CHI2_COL: float(res.mean_chi2[j]),
+        PROTEIN_H2_LAMBDA_GC_COL: float(res.lambda_gc[j]),
+        PROTEIN_H2_N_SNPS_COL: int(res.n_snps[j]),
+        PROTEIN_H2_N_BAR_COL: n.median,
         DECODE_H2_N_P05_COL: n.p05,
         DECODE_H2_N_P95_COL: n.p95,
     }

@@ -36,7 +36,7 @@ import scipy.stats
 from attrs import frozen
 
 from mecfs_bio.build_system.task.pipes.data_processing_pipe import DataProcessingPipe
-from mecfs_bio.constants.ppp_ldsc_constants import (
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_RG_GCOV_COL,
     PPP_RG_GCOV_INTERCEPT_COL,
     PPP_RG_GENE_COL,

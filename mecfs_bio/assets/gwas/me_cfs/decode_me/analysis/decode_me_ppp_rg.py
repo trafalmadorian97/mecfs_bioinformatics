@@ -2,11 +2,13 @@ from mecfs_bio.asset_generator.ukbb_ppp_rg_asset_generator import generate_ppp_r
 from mecfs_bio.assets.gwas.me_cfs.decode_me.processed_gwas_data.build_38.decode_me_gwas_1_assign_rsids_build_38 import (
     DECODE_ME_GWAS_1_ASSIGN_RSIDS_BUILD_38,
 )
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_rg_task import (
+    PppRgConfig,
+)
 from mecfs_bio.build_system.task.dataframe_output import ParquetWriteOptions
 from mecfs_bio.build_system.task.gwaslab.gwaslab_sumstats_to_table_task import (
     GwasLabSumstatsToTableTask,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_rg_task import PppRgConfig
 
 DECODE_ME_ORIG_PARQUET = GwasLabSumstatsToTableTask.create_from_source_task(
     source_tsk=DECODE_ME_GWAS_1_ASSIGN_RSIDS_BUILD_38,  # DECODE_ME_GWAS_1_SUMSTATS_MINIMAL_FILTERING,

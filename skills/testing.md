@@ -8,7 +8,7 @@ that breaks under a behavior-preserving refactor costs effort without catching b
 - **Test the Task, not its private helpers.** The Task is the public API of the build system.
   Construct it, call `execute` with `FakeTask` dependencies (`mecfs_bio/build_system/task/fake_task.py`),
   synthetic inputs written to `tmp_path`, and a `fetch` that maps asset ids to assets. Example:
-  `test_mecfs_bio/unit/build_system/task/ppp_ldsc/test_ppp_protein_rg_task.py`.
+  `test_mecfs_bio/unit/build_system/task/batched_protein_ldsc/test_ppp_protein_rg_task.py`.
 - Test a helper directly only when its logic is hard to reach through the Task, or when it is a
   numerical kernel that needs an exact reference check.
 - **If a Task is hard to test, simplify its interface.** For example, have it take plain

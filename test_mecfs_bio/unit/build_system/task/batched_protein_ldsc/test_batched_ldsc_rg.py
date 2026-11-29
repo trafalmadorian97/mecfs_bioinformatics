@@ -10,8 +10,10 @@ plausibility rather than machine equality. Mirrors test_batched_ldsc_h2.
 import numpy as np
 import pytest
 
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import exact_h2_single
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_rg import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
+    exact_h2_single,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_rg import (
     batched_rg,
     estimate_trait_context,
     exact_rg_single,

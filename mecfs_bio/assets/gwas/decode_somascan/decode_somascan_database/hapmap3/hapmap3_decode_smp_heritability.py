@@ -16,7 +16,7 @@ from mecfs_bio.assets.reference_data.linkage_disequilibrium_score_reference_data
 from mecfs_bio.assets.reference_data.magma_gene_locations.processed.magma_entrez_gene_locations_data_build_38_unzipped import (
     MAGMA_ENTREZ_GENE_LOCATION_REFERENCE_DATA_BUILD_38_EXTRACTED,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.decode_protein_heritability_task import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.decode_protein_heritability_task import (
     DecodeProteinHeritabilityTask,
 )
 

@@ -6,7 +6,7 @@ import scipy.stats
 from mecfs_bio.build_system.task.pipes.collapse_multi_assay_proteins_pipe import (
     CollapseMultiAssayProteinsPipe,
 )
-from mecfs_bio.constants.ppp_ldsc_constants import (
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_RG_GENE_COL,
     PPP_RG_H2_PROTEIN_COL,
     PPP_RG_N_ASSAYS_COL,

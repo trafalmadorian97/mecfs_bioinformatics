@@ -1,5 +1,5 @@
 """
-Shared, protein-invariant context for LDSC over the UKB-PPP database.
+Shared, protein-invariant context for LDSC over a protein database (UKB-PPP, deCODE SomaScan).
 
 Every per-protein slim file stores beta/se in the SAME variant-index row order, so the
 alignment of index variants to LD scores, the regression LD scores (ld), the total
@@ -50,7 +50,7 @@ _ROW_POS_COL = "__ctx_row__"
 
 
 @frozen(slots=True)
-class PppLdscContext:
+class ProteinLdscContext:
     """The shared regression SNP set, genome-sorted. All arrays are parallel (one entry per
     retained variant, in (chromosome, position) order).
 
@@ -88,14 +88,14 @@ class PppLdscContext:
         return int(self.row_pos.shape[0])
 
 
-def build_ppp_ldsc_context(
+def build_protein_ldsc_context(
     *,
     index_df: pl.DataFrame,
     ld_df: pl.DataFrame,
     drop_strand_ambiguous: bool = True,
     exclude_mhc: bool = True,
     build: GenomeBuild = "38",
-) -> PppLdscContext:
+) -> ProteinLdscContext:
     """Intersect the variant index with the LD scores and assemble the shared context.
 
     index_df: the variant index, with columns CHR, POS (in genome build build), rsID, and
@@ -129,7 +129,7 @@ def build_ppp_ldsc_context(
         )
         joined = joined.filter(~in_mhc)
 
-    return PppLdscContext(
+    return ProteinLdscContext(
         row_pos=joined[_ROW_POS_COL].to_numpy().astype(np.int64),
         ld=joined[LD_SCORE_LD_SCORE_COL].to_numpy().astype(float),
         chrom=joined[GWASLAB_CHROM_COL].to_numpy().astype(np.int64),
@@ -139,7 +139,7 @@ def build_ppp_ldsc_context(
 
 
 def build_cis_mask(
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     gene_chrom: int,
     gene_start: int,
     gene_end: int,

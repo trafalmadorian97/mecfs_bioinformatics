@@ -13,11 +13,13 @@ from attrs import frozen
 from mecfs_bio.build_system.meta.read_spec.read_dataframe import scan_dataframe_asset
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import DEFAULT_N_BLOCKS
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_ldsc_context import (
-    PppLdscContext,
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
+    DEFAULT_N_BLOCKS,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
+    ProteinLdscContext,
     build_cis_mask,
-    build_ppp_ldsc_context,
+    build_protein_ldsc_context,
 )
 from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_CHROM_COL,
@@ -53,7 +55,7 @@ def build_context(
     ld_scores_task: Task,
     config: PppHeritabilityConfig,
     fetch: Fetch,
-) -> PppLdscContext:
+) -> ProteinLdscContext:
     """The shared regression context of the variant index and the reference LD scores."""
     index_df = (
         scan_dataframe_asset(
@@ -65,7 +67,7 @@ def build_context(
         .select(_INDEX_CONTEXT_COLUMNS)
         .collect()
     )
-    return build_ppp_ldsc_context(
+    return build_protein_ldsc_context(
         index_df=index_df,
         ld_df=read_table(ld_scores_task, fetch),
         drop_strand_ambiguous=config.drop_strand_ambiguous,
@@ -75,7 +77,7 @@ def build_context(
 
 def build_cis_exclude[K](
     protein_ids: Sequence[K],
-    context: PppLdscContext,
+    context: ProteinLdscContext,
     gene_coords: Mapping[K, GenomicInterval],
     cis_window_bp: int,
 ) -> np.ndarray:

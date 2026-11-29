@@ -1,8 +1,8 @@
 """
-Batched univariate LD-score-regression heritability for the UKB-PPP database.
+Batched univariate LD-score-regression heritability for protein databases.
 
 Because every protein's chi-square is defined on the SAME shared SNP set (see
-ppp_ldsc_context), we process K proteins at once: stack chi-square into an (S, K) matrix
+protein_ldsc_context), we process K proteins at once: stack chi-square into an (S, K) matrix
 and run the weighted LD-score regression plus block jackknife for all K in vectorized
 numpy. Per-protein exclusions (missing variants, the chi-square filter, and cis variants)
 are encoded as ZERO regression weights rather than by dropping rows, so all proteins keep

@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_heritability_task import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_heritability_task import (
     NON_CONSTANT_SAMPLE_SIZE_ERR,
     constant_sample_size,
 )

@@ -24,6 +24,17 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
 )
 from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
+    ST3_GENE_CHROM_COL,
+    ST3_GENE_END_COL,
+    ST3_GENE_START_COL,
+    ST3_OLINK_ID_COL,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_rg_task import (
+    ST3_VARIANT_SET_MISMATCH_ERR,
+    PppProteinCrossTraitRgTask,
+    PppRgConfig,
+)
 from mecfs_bio.build_system.task.consolidate_ld_scores_task import (
     LD_SCORE_CHROM_COL,
     LD_SCORE_LD_SCORE_COL,
@@ -38,17 +49,6 @@ from mecfs_bio.build_system.task.ppp_database.build_slim_protein_parquet_task im
 from mecfs_bio.build_system.task.ppp_database.protein_sample_size_task import (
     PppProteinRef,
     PppProteinSampleSizeTask,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import (
-    ST3_GENE_CHROM_COL,
-    ST3_GENE_END_COL,
-    ST3_GENE_START_COL,
-    ST3_OLINK_ID_COL,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_rg_task import (
-    ST3_VARIANT_SET_MISMATCH_ERR,
-    PppProteinCrossTraitRgTask,
-    PppRgConfig,
 )
 from mecfs_bio.build_system.wf.base_wf import make_wf
 from mecfs_bio.constants.gwaslab_constants import (
@@ -66,7 +66,7 @@ from mecfs_bio.constants.ppp_database_constants import (
     Oid,
     SynID,
 )
-from mecfs_bio.constants.ppp_ldsc_constants import (
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_N_GENE_COL,
     PPP_N_OID_COL,
     PPP_N_SAMPLE_SIZE_COL,
@@ -79,9 +79,9 @@ from mecfs_bio.constants.ppp_ldsc_constants import (
     PPP_RG_RG_COL,
     PPP_RG_RG_P_COL,
     PPP_RG_VARIANT_SET_COL,
-    PPP_VARIANT_SET_ALL,
-    PPP_VARIANT_SET_CIS_EXCLUDED,
-    PppVariantSet,
+    PROTEIN_VARIANT_SET_ALL,
+    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
+    ProteinVariantSet,
 )
 
 # Small enough to build by hand, large enough for four jackknife blocks to be meaningful.
@@ -266,7 +266,7 @@ def _trait_meta(asset_id: str) -> GWASSummaryDataFileMeta:
 
 
 def _build_task(
-    tmp_path: Path, variant_set: PppVariantSet
+    tmp_path: Path, variant_set: ProteinVariantSet
 ) -> tuple[PppProteinCrossTraitRgTask, dict[AssetId, Asset]]:
     """The task under test, plus the fetch table mapping each dependency to a written parquet."""
     assets: dict[AssetId, Asset] = {}
@@ -313,7 +313,9 @@ def _build_task(
         ld_scores_task=ld_scores_task,
         sample_size_task=sample_size_task,
         gene_coords_task=(
-            gene_coords_task if variant_set == PPP_VARIANT_SET_CIS_EXCLUDED else None
+            gene_coords_task
+            if variant_set == PROTEIN_VARIANT_SET_CIS_EXCLUDED
+            else None
         ),
         config=PppRgConfig(
             variant_set=variant_set,
@@ -325,7 +327,7 @@ def _build_task(
     return task, assets
 
 
-def _run(tmp_path: Path, variant_set: PppVariantSet) -> pl.DataFrame:
+def _run(tmp_path: Path, variant_set: ProteinVariantSet) -> pl.DataFrame:
     task, assets = _build_task(tmp_path, variant_set)
     scratch_dir = tmp_path / "scratch"
     scratch_dir.mkdir(exist_ok=True)
@@ -337,13 +339,13 @@ def _run(tmp_path: Path, variant_set: PppVariantSet) -> pl.DataFrame:
 
 
 def test_rg_task_all_variants(tmp_path: Path) -> None:
-    table = _run(tmp_path, PPP_VARIANT_SET_ALL)
+    table = _run(tmp_path, PROTEIN_VARIANT_SET_ALL)
 
     # Every protein gets a row, identified from the protein task rather than any table lookup.
     assert table.height == len(_PROTEINS)
     assert set(table[PPP_RG_OID_COL]) == {str(p.oid) for p in _PROTEINS}
     assert set(table[PPP_RG_GENE_COL]) == {p.gene for p in _PROTEINS}
-    assert table[PPP_RG_VARIANT_SET_COL].unique().to_list() == [PPP_VARIANT_SET_ALL]
+    assert table[PPP_RG_VARIANT_SET_COL].unique().to_list() == [PROTEIN_VARIANT_SET_ALL]
     # Rows come out ordered by significance, so the strongest correlations read first.
     assert table[PPP_RG_RG_P_COL].to_list() == sorted(table[PPP_RG_RG_P_COL].to_list())
 
@@ -361,15 +363,15 @@ def test_rg_task_all_variants(tmp_path: Path) -> None:
 def test_rg_task_cis_excluded_skips_proteins_without_gene_coordinates(
     tmp_path: Path,
 ) -> None:
-    table = _run(tmp_path, PPP_VARIANT_SET_CIS_EXCLUDED)
+    table = _run(tmp_path, PROTEIN_VARIANT_SET_CIS_EXCLUDED)
 
     # The third protein has no ST3 window, so there is nothing to exclude and no row.
     assert set(table[PPP_RG_OID_COL]) == {str(p.oid) for p in _PROTEINS_WITH_COORDS}
     assert table[PPP_RG_VARIANT_SET_COL].unique().to_list() == [
-        PPP_VARIANT_SET_CIS_EXCLUDED
+        PROTEIN_VARIANT_SET_CIS_EXCLUDED
     ]
     # Dropping each gene's cis window leaves strictly fewer variants than the whole context.
-    all_variants = _run(tmp_path, PPP_VARIANT_SET_ALL)
+    all_variants = _run(tmp_path, PROTEIN_VARIANT_SET_ALL)
     context_snps = all_variants[PPP_RG_N_SNPS_COL].max()
     assert (table[PPP_RG_N_SNPS_COL] < context_snps).all()
 
@@ -380,7 +382,7 @@ def test_rg_task_requires_gene_coordinates_exactly_when_excluding_cis(
     """The gene-coordinate dependency and the variant set have to agree: without it a
     cis-excluded run has no windows, and with it an all-variants run declares a dependency it
     never reads."""
-    task, _ = _build_task(tmp_path, PPP_VARIANT_SET_CIS_EXCLUDED)
+    task, _ = _build_task(tmp_path, PROTEIN_VARIANT_SET_CIS_EXCLUDED)
     with pytest.raises(AssertionError, match=ST3_VARIANT_SET_MISMATCH_ERR):
         PppProteinCrossTraitRgTask.create(
             asset_id="rg",
@@ -390,13 +392,13 @@ def test_rg_task_requires_gene_coordinates_exactly_when_excluding_cis(
             ld_scores_task=task.ld_scores_task,
             sample_size_task=task.sample_size_task,
             gene_coords_task=None,
-            config=PppRgConfig(variant_set=PPP_VARIANT_SET_CIS_EXCLUDED),
+            config=PppRgConfig(variant_set=PROTEIN_VARIANT_SET_CIS_EXCLUDED),
         )
 
 
 def test_rg_task_deps_include_gene_coordinates_only_when_needed(tmp_path: Path) -> None:
-    cis_task, _ = _build_task(tmp_path, PPP_VARIANT_SET_CIS_EXCLUDED)
-    all_task, _ = _build_task(tmp_path, PPP_VARIANT_SET_ALL)
+    cis_task, _ = _build_task(tmp_path, PROTEIN_VARIANT_SET_CIS_EXCLUDED)
+    all_task, _ = _build_task(tmp_path, PROTEIN_VARIANT_SET_ALL)
     assert cis_task.gene_coords_task in cis_task.deps
     assert all_task.gene_coords_task is None
     assert len(all_task.deps) == len(cis_task.deps) - 1

@@ -10,12 +10,12 @@ from typing import Protocol
 import polars as pl
 from attrs import frozen
 
-from mecfs_bio.build_system.task.decode_database.decode_somascan_protein import (
-    DecodeSomascanProtein,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
     ST3_OLINK_ID_COL,
     ST3_UNIPROT_COL,
+)
+from mecfs_bio.build_system.task.decode_database.decode_somascan_protein import (
+    DecodeSomascanProtein,
 )
 
 PROTEIN_ACCESSIONS_PROTEIN_ID_COL = "protein_id"

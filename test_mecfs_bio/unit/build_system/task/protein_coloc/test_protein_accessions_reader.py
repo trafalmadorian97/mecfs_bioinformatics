@@ -1,11 +1,11 @@
 import polars as pl
 
-from mecfs_bio.build_system.task.decode_database.decode_somascan_protein import (
-    DecodeSomascanProtein,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
     ST3_OLINK_ID_COL,
     ST3_UNIPROT_COL,
+)
+from mecfs_bio.build_system.task.decode_database.decode_somascan_protein import (
+    DecodeSomascanProtein,
 )
 from mecfs_bio.build_system.task.protein_coloc.protein_accessions_reader import (
     PROTEIN_ACCESSIONS_SCHEMA,

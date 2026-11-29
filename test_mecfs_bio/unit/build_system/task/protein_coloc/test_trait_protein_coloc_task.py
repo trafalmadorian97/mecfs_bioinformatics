@@ -33,6 +33,12 @@ from mecfs_bio.build_system.meta.reference_meta.harmonizable_reference_table_met
 from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
+    ST3_GENE_CHROM_COL,
+    ST3_GENE_END_COL,
+    ST3_GENE_START_COL,
+    ST3_OLINK_ID_COL,
+)
 from mecfs_bio.build_system.task.csf_database.build_slim_aptamer_parquet_task import (
     CsfAptamerFile,
 )
@@ -41,12 +47,6 @@ from mecfs_bio.build_system.task.genome_reference_harmonization.reference_panel_
     PANEL_AF_COL,
     PANEL_ALT_COL,
     PANEL_REF_COL,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import (
-    ST3_GENE_CHROM_COL,
-    ST3_GENE_END_COL,
-    ST3_GENE_START_COL,
-    ST3_OLINK_ID_COL,
 )
 from mecfs_bio.build_system.task.protein_coloc.candidate_selection import (
     SelectionConfig,

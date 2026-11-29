@@ -1,6 +1,7 @@
 """
-Column-name constants for the UKB-PPP LDSC analysis tasks: the per-protein sample-size
-table and the per-protein heritability table.
+Column-name constants for the per-protein LDSC analysis tasks. The heritability table and the
+variant sets are shared by the UKB-PPP and deCODE tasks; the PPP_N (sample-size table) and PPP_RG
+(genetic-correlation table) constants are UKB-PPP only.
 
 The extended-MHC exclusion region used by these tasks is NOT defined here; it reuses the
 shared genomic constant (extended_mhc_interval / EXTENDED_MHC_BUILD_38 in
@@ -16,22 +17,22 @@ PPP_N_SYNID_COL = "synapse_id"
 PPP_N_SAMPLE_SIZE_COL = "n"
 
 # --- Heritability table (two rows per protein: one per variant set) ---
-PPP_H2_OID_COL = "oid"
-PPP_H2_GENE_COL = "gene"
-PPP_H2_VARIANT_SET_COL = "variant_set"
-PPP_H2_H2_COL = "h2"
-PPP_H2_H2_SE_COL = "h2_se"
-PPP_H2_INTERCEPT_COL = "intercept"
-PPP_H2_MEAN_CHI2_COL = "mean_chi2"
-PPP_H2_LAMBDA_GC_COL = "lambda_gc"
-PPP_H2_N_SNPS_COL = "n_snps"
-PPP_H2_N_BAR_COL = "n_bar"
+PROTEIN_H2_OID_COL = "oid"
+PROTEIN_H2_GENE_COL = "gene"
+PROTEIN_H2_VARIANT_SET_COL = "variant_set"
+PROTEIN_H2_H2_COL = "h2"
+PROTEIN_H2_H2_SE_COL = "h2_se"
+PROTEIN_H2_INTERCEPT_COL = "intercept"
+PROTEIN_H2_MEAN_CHI2_COL = "mean_chi2"
+PROTEIN_H2_LAMBDA_GC_COL = "lambda_gc"
+PROTEIN_H2_N_SNPS_COL = "n_snps"
+PROTEIN_H2_N_BAR_COL = "n_bar"
 
-# Values of PPP_H2_VARIANT_SET_COL: the full regression SNP set, versus the set with
+# Values of PROTEIN_H2_VARIANT_SET_COL: the full regression SNP set, versus the set with
 # variants within the cis window (+/- CIS_WINDOW_BP of the protein's gene) removed.
-PppVariantSet = Literal["all_variants", "cis_excluded"]
-PPP_VARIANT_SET_ALL: PppVariantSet = "all_variants"
-PPP_VARIANT_SET_CIS_EXCLUDED: PppVariantSet = "cis_excluded"
+ProteinVariantSet = Literal["all_variants", "cis_excluded"]
+PROTEIN_VARIANT_SET_ALL: ProteinVariantSet = "all_variants"
+PROTEIN_VARIANT_SET_CIS_EXCLUDED: ProteinVariantSet = "cis_excluded"
 
 # --- Cross-trait genetic-correlation table (one row per protein) ---
 # The trait-vs-protein genetic correlation (rg) with its jackknife SE and the two
