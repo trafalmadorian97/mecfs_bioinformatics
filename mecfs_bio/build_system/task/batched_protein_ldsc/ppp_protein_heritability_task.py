@@ -42,7 +42,7 @@ from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
     read_gene_coords,
 )
 from mecfs_bio.build_system.task.batched_protein_ldsc.heritability_common import (
-    PppHeritabilityConfig,
+    ProteinHeritabilityConfig,
     build_cis_exclude,
     build_context,
     read_table,
@@ -125,7 +125,7 @@ class PppProteinHeritabilityTask(GeneratingTask):
     ld_scores_task: Task
     sample_size_task: PppProteinSampleSizeTask | None
     gene_coords_task: Task
-    config: PppHeritabilityConfig
+    config: ProteinHeritabilityConfig
 
     @property
     def deps(self) -> list[Task]:
@@ -180,7 +180,7 @@ class PppProteinHeritabilityTask(GeneratingTask):
         ld_scores_task: Task,
         sample_size_task: PppProteinSampleSizeTask | None,
         gene_coords_task: Task,
-        config: PppHeritabilityConfig = PppHeritabilityConfig(),
+        config: ProteinHeritabilityConfig = ProteinHeritabilityConfig(),
     ) -> PppProteinHeritabilityTask:
         assert produces_dataframe(ld_scores_task), (
             f"ld_scores_task {ld_scores_task.asset_id} must produce a dataframe "
@@ -232,7 +232,7 @@ def _process_batch(
     context: ProteinLdscContext,
     sample_sizes: dict[SynID, int] | None,
     gene_coords: dict[Oid, GenomicInterval],
-    config: PppHeritabilityConfig,
+    config: ProteinHeritabilityConfig,
     fetch: Fetch,
 ) -> list[dict]:
     oids, genes, n_vec, chi2_cols = [], [], [], []

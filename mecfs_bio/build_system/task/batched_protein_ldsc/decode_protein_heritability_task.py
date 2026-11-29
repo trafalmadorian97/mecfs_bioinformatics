@@ -33,7 +33,7 @@ from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
     batched_h2,
 )
 from mecfs_bio.build_system.task.batched_protein_ldsc.heritability_common import (
-    PppHeritabilityConfig,
+    ProteinHeritabilityConfig,
     build_cis_exclude,
     build_context,
     read_table,
@@ -113,7 +113,7 @@ class DecodeProteinHeritabilityTask(GeneratingTask):
     index_task: Task
     ld_scores_task: Task
     gene_coords_task: Task
-    config: PppHeritabilityConfig
+    config: ProteinHeritabilityConfig
 
     @property
     def deps(self) -> list[Task]:
@@ -163,7 +163,7 @@ class DecodeProteinHeritabilityTask(GeneratingTask):
         index_task: Task,
         ld_scores_task: Task,
         gene_coords_task: Task,
-        config: PppHeritabilityConfig = PppHeritabilityConfig(),
+        config: ProteinHeritabilityConfig = ProteinHeritabilityConfig(),
     ) -> "DecodeProteinHeritabilityTask":
         assert produces_dataframe(ld_scores_task), (
             f"ld_scores_task {ld_scores_task.asset_id} must produce a dataframe"
@@ -221,7 +221,7 @@ def _process_batch(
     batch: list[BuildDecodeSomascanProteinTask],
     context: ProteinLdscContext,
     gene_coords: dict[ProteinId, GenomicInterval],
-    config: PppHeritabilityConfig,
+    config: ProteinHeritabilityConfig,
     fetch: Fetch,
 ) -> list[dict]:
     stats = [_read_protein(task, context, fetch) for task in batch]

@@ -40,7 +40,7 @@ _INDEX_CONTEXT_COLUMNS = [
 
 
 @frozen(slots=True)
-class PppHeritabilityConfig:
+class ProteinHeritabilityConfig:
     drop_strand_ambiguous: bool = True
     exclude_mhc: bool = True
     cis_window_bp: int = 1_000_000
@@ -53,7 +53,7 @@ class PppHeritabilityConfig:
 def build_context(
     index_task: Task,
     ld_scores_task: Task,
-    config: PppHeritabilityConfig,
+    config: ProteinHeritabilityConfig,
     fetch: Fetch,
 ) -> ProteinLdscContext:
     """The shared regression context of the variant index and the reference LD scores."""
