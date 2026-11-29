@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import rapidgzip
-from attrs import frozen
+from attrs import asdict, frozen
 
 from mecfs_bio.build_system.task.decode_database.decode_sumstats_format import (
     chrom_code,
@@ -101,9 +101,50 @@ class OnePassResult:
 
 
 @frozen(slots=True)
+class PosmapRow:
+    """
+    One position-map row, describing one line; the fields are the POSMAP_SCHEMA columns.
+
+    chrom: the line's chromosome code.
+    pos: the line's position.
+    line_offset: uncompressed offset of the line's start.
+    row_number: the line's data row number.
+    """
+
+    chrom: int
+    pos: int
+    line_offset: int
+    row_number: int
+
+
+@frozen(slots=True)
+class PosmapRows:
+    """
+    rows: the position-map rows of one block.
+    next_mark: the mark the following block starts from (see one_pass).
+    """
+
+    rows: list[PosmapRow]
+    next_mark: int
+
+
+@frozen(slots=True)
 class _BlockOutputs:
+    """
+    What one LineBlock contributes to the pass.
+
+    candidates: the block's lines whose Pos is the position of some index row (on any
+        chromosome), parsed with all deCODE columns (DECODE_SCHEMA). They are not yet matched to
+        the index by Name; match_index_rows does that once every block has been processed.
+    posmap: the block's position-map rows.
+    significant: the block's lines with minus_log10_pval at or above
+        DECODE_SIGNIFICANT_ROWS_MIN_MLOG10P, with columns SIGNIFICANT_ROWS_COLUMNS.
+    next_mark: the uncompressed offset of the first position-map mark this block did not satisfy.
+        The next block takes it as its starting mark.
+    """
+
     candidates: pl.DataFrame
-    posmap: list[tuple[int, int, int, int]]
+    posmap: list[PosmapRow]
     significant: pl.DataFrame
     next_mark: int
 
@@ -123,7 +164,16 @@ def one_pass(
     chunk_size: int = 16 * MIB,
     posmap_step: int = 1 * MIB,
 ) -> OnePassResult:
-    """index: the shared variant index's POS, EA, NEA and NAME (NAME unique)."""
+    """
+    index: the shared variant index's POS, EA, NEA and NAME (NAME unique).
+
+    next_mark is the uncompressed offset at or after which the next position-map row is due: the
+    first line starting there gets the row. It starts at the first data line, and each recorded
+    row moves it to posmap_step bytes past that row's line start, so rows are at least
+    posmap_step apart. It is carried from block to block because this spacing ignores block
+    boundaries: a mark with no line starting at or after it in one block is filled by the first
+    line of the next.
+    """
     index_positions = np.unique(index[GWASLAB_POS_COL].cast(pl.Int64).to_numpy())
     outputs: list[_BlockOutputs] = []
     rows = 0
@@ -144,7 +194,7 @@ def one_pass(
         index_rows_missing=int(slim[_MATCHED_COL].not_().sum()),
         rows_scanned=rows,
         posmap=pl.DataFrame(
-            [r for o in outputs for r in o.posmap], schema=POSMAP_SCHEMA, orient="row"
+            [asdict(r) for o in outputs for r in o.posmap], schema=POSMAP_SCHEMA
         ),
         significant_rows=pl.concat([o.significant for o in outputs]),
         header_end_offset=stream.header_end,
@@ -199,13 +249,13 @@ def _process_block(
     block: LineBlock, index_positions: np.ndarray, next_mark: int, posmap_step: int
 ) -> _BlockOutputs:
     screen = _screen_block(block)
-    posmap, next_mark = posmap_rows(block, next_mark, posmap_step)
+    posmap = posmap_rows(block, next_mark, posmap_step)
     at_index_position = _rows_at_positions(block, screen.pos, index_positions)
     return _BlockOutputs(
         candidates=parse_decode_lines(gather_lines(block, at_index_position)),
-        posmap=posmap,
+        posmap=posmap.rows,
         significant=significant_rows(block, screen.mlog10p),
-        next_mark=next_mark,
+        next_mark=posmap.next_mark,
     )
 
 
@@ -236,15 +286,13 @@ def _rows_at_positions(
     return np.flatnonzero(positions[at] == pos) + block.first_row
 
 
-def posmap_rows(
-    block: LineBlock, next_mark: int, posmap_step: int
-) -> tuple[list[tuple[int, int, int, int]], int]:
+def posmap_rows(block: LineBlock, next_mark: int, posmap_step: int) -> PosmapRows:
     """
-    Position-map rows (chrom code, pos, line offset, row number) for the first line starting at
-    or after each mark inside block; returns them with the next mark.
+    Position-map rows for the first line starting at or after each mark inside block, with the
+    next mark.
     """
     starts = block.line_starts
-    rows: list[tuple[int, int, int, int]] = []
+    rows: list[PosmapRow] = []
     while next_mark < block.end_offset:
         i = int(np.searchsorted(starts, next_mark - block.offset, side="left"))
         if i >= len(starts):
@@ -252,15 +300,15 @@ def posmap_rows(
         s = int(starts[i])
         fields = block.text[s : s + 64].split(b"\t", 2)
         rows.append(
-            (
-                chrom_code(fields[0].decode()),
-                int(fields[1]),
-                block.offset + s,
-                block.first_row + i,
+            PosmapRow(
+                chrom=chrom_code(fields[0].decode()),
+                pos=int(fields[1]),
+                line_offset=block.offset + s,
+                row_number=block.first_row + i,
             )
         )
         next_mark = block.offset + s + posmap_step
-    return rows, next_mark
+    return PosmapRows(rows=rows, next_mark=next_mark)
 
 
 def significant_rows(block: LineBlock, mlog10p: pl.Series) -> pl.DataFrame:

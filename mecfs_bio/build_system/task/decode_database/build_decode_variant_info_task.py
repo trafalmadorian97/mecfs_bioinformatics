@@ -69,6 +69,10 @@ VARIANT_INFO_ROW_GROUP_SIZE = 65_536
 _PRESIGN_EXPIRES_S = 6 * 3600
 
 
+# TODO: replace with a generic DownloadS3ObjectTask (meta passed in, like DownloadFileTask;
+# checks a given md5, else the object's md5 metadata, else a single-part ETag) and make
+# DECODE_VARIANT_INFO_RAW an instance of it. Keep the meta identical so the stored asset stays
+# valid. The per-protein download in construct_decode_variant_index_task can share its helper.
 @frozen(slots=True)
 class DownloadDecodeVariantInfoTask(GeneratingTask):
     """
