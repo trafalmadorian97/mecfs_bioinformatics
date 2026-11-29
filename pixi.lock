@@ -288,7 +288,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rocr-1.0_12-r45hc72bb7e_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rpart-4.1.27-r45h54b55ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rspectra-0.16_2-r45h3704496_2.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rsqlite-3.53.3-r45h0cf2dab_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rsqlite-3.54.1-r45h99e4faf_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rtsne-0.17-r45hf1899b2_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-s7-1.0.0-r45hddc5280_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-sass-0.5.0-r45hfa9885e_0.conda
@@ -1465,7 +1465,6 @@ packages:
   - r-base
   - yq
   license: MIT
-  purls: []
   run_exports:
     weak:
     - bioconductor-data-packages >=20260207
@@ -6215,14 +6214,14 @@ packages:
   run_exports: {}
   size: 497380
   timestamp: 1757503066857
-- conda: https://conda.anaconda.org/conda-forge/linux-64/r-rsqlite-3.53.3-r45h0cf2dab_0.conda
-  sha256: 39d5ea25637dadc9fa6299f5cbe37ea024c7ac1c9300a7a2a43463eb629a4ab7
-  md5: 082c1c2116662dad2d76de8c3bfcfca8
+- conda: https://conda.anaconda.org/conda-forge/linux-64/r-rsqlite-3.54.1-r45h99e4faf_0.conda
+  sha256: ce8db2421febd8b6500d3f8c0333ee8b87af77c4794056c2bb1885d3c6633c26
+  md5: 61b7fa130114399feef13380f0aaa658
   depends:
   - __glibc >=2.17,<3.0.a0
-  - libcurl >=8.21.0,<9.0a0
-  - libgcc >=14
-  - libstdcxx >=14
+  - libcurl >=8.23.0,<9.0a0
+  - libgcc >=15
+  - libstdcxx >=15
   - r-base >=4.5,<4.6.0a0
   - r-bit64
   - r-blob >=1.2.0
@@ -6235,8 +6234,8 @@ packages:
   license_family: LGPL
   purls: []
   run_exports: {}
-  size: 1359185
-  timestamp: 1782899877611
+  size: 1396973
+  timestamp: 1795890306028
 - conda: https://conda.anaconda.org/conda-forge/linux-64/r-rtsne-0.17-r45hf1899b2_3.conda
   sha256: 8bc22f813658395296c6f41e7e3457a555acbb2d24421f2c00d16d053f85d947
   md5: 575e1d70c96d42b84199b50dea38d3aa
