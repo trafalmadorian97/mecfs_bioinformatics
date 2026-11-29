@@ -29,4 +29,4 @@ Interestingly, there are a very large number of plasma proteins that are genetic
 It is important that we interpret these results carefully. They tell use that there is a correlation between genetic factors that predict multisite pain, and genetic factors that predict the blood proteins above.  They do not tell us the causal relationship between multisite pain and these blood proteins.  It will be interesting to see if we can learn more by applying causal inference techniques.
 
 
-[^leptin_note]:  See Yeo 2018[@yeo2018gene] for a readable popular science account of the genetics of eating, which includes coverage of the discovery of leptin.  See also[@leng2018heart], which has chapters discussing of the general homeostatic control of body.
+[^leptin_note]:  See Yeo 2018[@yeo2018gene] for a readable popular science account of the genetics of eating, which includes coverage of the discovery of leptin.  See also chapter 18 of Leng 2018[@leng2018heart], which discusses of the general mechanisms of homeostatic control of body weight, including by leptin.
