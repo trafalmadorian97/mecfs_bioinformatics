@@ -79,6 +79,11 @@ SIGNIFICANT_ROWS_COLUMNS = [
 _POS_FIELD = DECODE_HEADER.index(DECODE_POS_COL)
 _MLOG10P_FIELD = DECODE_HEADER.index(DECODE_MLOG10P_COL)
 _SLIM_SOURCE_COLUMNS = [DECODE_BETA_COL, DECODE_SE_COL, DECODE_N_COL]
+# Bytes copied from a line's start to read Chrom and Pos, its first two fields, without copying
+# the rest of the block. With their tabs they take at most 16 bytes: Chrom is chr1..chr22 or chrX
+# (at most 5 bytes, see chrom_code), and Pos has at most 9 digits, as the longest human chromosome
+# is about 249 million bases.
+_CHROM_POS_PREFIX_BYTES = 64
 
 
 @frozen(slots=True)
@@ -183,12 +188,16 @@ def one_pass(
         stream = line_blocks(f)
         next_mark = stream.header_end
         for block in stream.blocks:
-            out = _process_block(block, index_positions, next_mark, posmap_step)
+            out = _process_block(
+                block, index_positions, next_mark=next_mark, posmap_step=posmap_step
+            )
             outputs.append(out)
             next_mark = out.next_mark
             rows = block.first_row + block.n_rows
         seek_index = export_index_from_open_file(f)
-    slim = match_index_rows(index, pl.concat([o.candidates for o in outputs]))
+    slim = match_index_rows(
+        index=index, candidates=pl.concat([o.candidates for o in outputs])
+    )
     return OnePassResult(
         slim=slim.select(_SLIM_SOURCE_COLUMNS),
         index_rows_missing=int(slim[_MATCHED_COL].not_().sum()),
@@ -202,7 +211,7 @@ def one_pass(
     )
 
 
-def match_index_rows(index: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFrame:
+def match_index_rows(*, index: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFrame:
     """
     For each index NAME, in index order, the Beta, SE and N of the candidate row with that
     Name (nulls when there is none), and whether there was one. Fails when a NAME matches two
@@ -246,11 +255,13 @@ def match_index_rows(index: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFr
 
 
 def _process_block(
-    block: LineBlock, index_positions: np.ndarray, next_mark: int, posmap_step: int
+    block: LineBlock, index_positions: np.ndarray, *, next_mark: int, posmap_step: int
 ) -> _BlockOutputs:
     screen = _screen_block(block)
-    posmap = posmap_rows(block, next_mark, posmap_step)
-    at_index_position = _rows_at_positions(block, screen.pos, index_positions)
+    posmap = posmap_rows(block, next_mark=next_mark, posmap_step=posmap_step)
+    at_index_position = _rows_at_positions(
+        block, block_screen_positions=screen.pos, index_positions=index_positions
+    )
     return _BlockOutputs(
         candidates=parse_decode_lines(gather_lines(block, at_index_position)),
         posmap=posmap.rows,
@@ -277,16 +288,24 @@ def _screen_block(block: LineBlock) -> _BlockScreen:
 
 
 def _rows_at_positions(
-    block: LineBlock, pos: np.ndarray, positions: np.ndarray
+    block: LineBlock, *, block_screen_positions: np.ndarray, index_positions: np.ndarray
 ) -> np.ndarray:
-    """Row numbers of the block's lines whose Pos is in positions (sorted, unique)."""
-    if positions.size == 0:
+    """
+    Row numbers of the block's lines whose Pos is in index_positions (sorted, unique).
+    block_screen_positions: the Pos of each of the block's lines, in line order.
+    """
+    if index_positions.size == 0:
         return np.empty(0, dtype=np.int64)
-    at = np.minimum(np.searchsorted(positions, pos), positions.size - 1)
-    return np.flatnonzero(positions[at] == pos) + block.first_row
+    at = np.minimum(
+        np.searchsorted(index_positions, block_screen_positions),
+        index_positions.size - 1,
+    )
+    return (
+        np.flatnonzero(index_positions[at] == block_screen_positions) + block.first_row
+    )
 
 
-def posmap_rows(block: LineBlock, next_mark: int, posmap_step: int) -> PosmapRows:
+def posmap_rows(block: LineBlock, *, next_mark: int, posmap_step: int) -> PosmapRows:
     """
     Position-map rows for the first line starting at or after each mark inside block, with the
     next mark.
@@ -298,7 +317,7 @@ def posmap_rows(block: LineBlock, next_mark: int, posmap_step: int) -> PosmapRow
         if i >= len(starts):
             break
         s = int(starts[i])
-        fields = block.text[s : s + 64].split(b"\t", 2)
+        fields = block.text[s : s + _CHROM_POS_PREFIX_BYTES].split(b"\t", 2)
         rows.append(
             PosmapRow(
                 chrom=chrom_code(fields[0].decode()),
