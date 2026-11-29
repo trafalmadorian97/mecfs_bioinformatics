@@ -70,7 +70,9 @@
         "invoke",
         "ruff",
         "typeguard",
-        "pyarrow"
+        "pyarrow",
+        "renovatebot/github-action",
+        "ghcr.io/renovatebot/renovate"
       ],
       "matchUpdateTypes": ["major","minor", "patch"],
       "automerge": true
