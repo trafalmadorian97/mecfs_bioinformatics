@@ -36,21 +36,6 @@ from mecfs_bio.constants.polyfun_explain_display_columns import (
     PIP_U_COL,
     secondary_pos_display_col,
 )
-from mecfs_bio.constants.ppp_ldsc_constants import (
-    PPP_RG_DISPLAY_GCOV_INTERCEPT_COL,
-    PPP_RG_DISPLAY_H2_PROTEIN_COL,
-    PPP_RG_GCOV_COL,
-    PPP_RG_GENE_COL,
-    PPP_RG_H2_TRAIT_COL,
-    PPP_RG_N_SNPS_COL,
-    PPP_RG_OID_COL,
-    PPP_RG_RG_COL,
-    PPP_RG_RG_P_COL,
-    PPP_RG_RG_SE_COL,
-    PPP_RG_RG_SPREAD_COL,
-    PPP_RG_SIGNIFICANT_BH_COL,
-    PPP_RG_SIGNIFICANT_BONFERRONI_COL,
-)
 from mecfs_bio.constants.protein_coloc_constants import (
     DISPLAY_ASSAY_ID_COL,
     DISPLAY_CIS_STATUS_COL,
@@ -72,6 +57,21 @@ from mecfs_bio.constants.protein_coloc_constants import (
     INFO_SUBCELLULAR_LOCALISATION_COL,
     INFO_UNIPROT_DESCRIPTION_COL,
     INFO_UNIPROT_ID_COL,
+)
+from mecfs_bio.constants.protein_ldsc_constants import (
+    PPP_RG_DISPLAY_GCOV_INTERCEPT_COL,
+    PPP_RG_DISPLAY_H2_PROTEIN_COL,
+    PPP_RG_GCOV_COL,
+    PPP_RG_GENE_COL,
+    PPP_RG_H2_TRAIT_COL,
+    PPP_RG_N_SNPS_COL,
+    PPP_RG_OID_COL,
+    PPP_RG_RG_COL,
+    PPP_RG_RG_P_COL,
+    PPP_RG_RG_SE_COL,
+    PPP_RG_RG_SPREAD_COL,
+    PPP_RG_SIGNIFICANT_BH_COL,
+    PPP_RG_SIGNIFICANT_BONFERRONI_COL,
 )
 
 

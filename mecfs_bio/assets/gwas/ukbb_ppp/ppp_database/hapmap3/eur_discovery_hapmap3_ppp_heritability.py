@@ -24,7 +24,7 @@ from mecfs_bio.assets.reference_data.linkage_disequilibrium_score_reference_data
 from mecfs_bio.assets.reference_data.pqtls.processed.sun_et_al_2023_st3_extracted import (
     SUN_ET_AL_2023_ST3_EXTRACTED,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_heritability_task import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_heritability_task import (
     PppProteinHeritabilityTask,
 )
 

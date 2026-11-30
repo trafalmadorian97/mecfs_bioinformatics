@@ -31,13 +31,13 @@ from mecfs_bio.build_system.task.pipes.compute_p_from_beta_se import (
     ComputePFromBetaSEPipeIfNeeded,
 )
 from mecfs_bio.build_system.task.pipes.drop_col_pipe import DropColPipe
-from mecfs_bio.constants.ppp_ldsc_constants import (
-    PPP_H2_H2_COL,
-    PPP_H2_H2_SE_COL,
-    PPP_H2_INTERCEPT_COL,
-    PPP_H2_LAMBDA_GC_COL,
-    PPP_H2_MEAN_CHI2_COL,
-    PPP_H2_N_SNPS_COL,
+from mecfs_bio.constants.protein_ldsc_constants import (
+    PROTEIN_H2_H2_COL,
+    PROTEIN_H2_H2_SE_COL,
+    PROTEIN_H2_INTERCEPT_COL,
+    PROTEIN_H2_LAMBDA_GC_COL,
+    PROTEIN_H2_MEAN_CHI2_COL,
+    PROTEIN_H2_N_SNPS_COL,
 )
 
 HAPMAP_3_PPP_HERITABILITY_FIGURE_TABLE = PipeDataFrameTask.create(
@@ -45,19 +45,20 @@ HAPMAP_3_PPP_HERITABILITY_FIGURE_TABLE = PipeDataFrameTask.create(
     source_task=HAPMAP_3_PPP_HERITABILITY,
     pipes=[
         CastPipe(
-            target_column=PPP_H2_N_SNPS_COL,
+            target_column=PROTEIN_H2_N_SNPS_COL,
             type=narwhals.Int32(),
-            new_col_name=PPP_H2_N_SNPS_COL,
+            new_col_name=PROTEIN_H2_N_SNPS_COL,
         ),
         ComputePFromBetaSEPipeIfNeeded(
             p_col="p",
-            se_col=PPP_H2_H2_SE_COL,
-            beta_col=PPP_H2_H2_COL,
+            se_col=PROTEIN_H2_H2_SE_COL,
+            beta_col=PROTEIN_H2_H2_COL,
         ),
         AttenuationRatioPipe(
-            mean_chi_col=PPP_H2_MEAN_CHI2_COL, intercept_col=PPP_H2_INTERCEPT_COL
+            mean_chi_col=PROTEIN_H2_MEAN_CHI2_COL,
+            intercept_col=PROTEIN_H2_INTERCEPT_COL,
         ),
-        DropColPipe([PPP_H2_LAMBDA_GC_COL]),
+        DropColPipe([PROTEIN_H2_LAMBDA_GC_COL]),
         CastFloatsToFloat32Pipe(),  # the input data for PPP LDSC is float32, so it is reasonable to cast the output to float32 as well
     ],
     out_format=ParquetOutFormat(

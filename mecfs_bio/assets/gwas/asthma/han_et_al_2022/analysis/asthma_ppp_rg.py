@@ -2,6 +2,9 @@ from mecfs_bio.asset_generator.ukbb_ppp_rg_asset_generator import generate_ppp_r
 from mecfs_bio.assets.gwas.asthma.han_et_al_2022.analysis.asthma_standard_analysis import (
     HAN_ASTHMA_STANDARD_ANALYSIS,
 )
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_rg_task import (
+    PppRgConfig,
+)
 from mecfs_bio.build_system.task.dataframe_output import ParquetWriteOptions
 from mecfs_bio.build_system.task.gwaslab.gwaslab_sumstats_to_table_task import (
     GwasLabSumstatsToTableTask,
@@ -9,7 +12,6 @@ from mecfs_bio.build_system.task.gwaslab.gwaslab_sumstats_to_table_task import (
 from mecfs_bio.build_system.task.pipes.composite_pipe import CompositePipe
 from mecfs_bio.build_system.task.pipes.compute_beta_pipe import ComputeBetaPipe
 from mecfs_bio.build_system.task.pipes.compute_se_pipe import ComputeSEPipe
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_rg_task import PppRgConfig
 
 ASTHMA_PARQUET = GwasLabSumstatsToTableTask.create_from_source_task(
     source_tsk=HAN_ASTHMA_STANDARD_ANALYSIS.labeled_lead_variant_tasks.raw_sumstats_task,

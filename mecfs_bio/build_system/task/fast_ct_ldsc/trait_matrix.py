@@ -21,6 +21,13 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
 from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_rg import (
+    TraitLdscContext,
+    estimate_trait_context,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
+    ProteinLdscContext,
+)
 from mecfs_bio.build_system.task.fast_ct_ldsc.aligned_trait_task import (
     FastCtLdscAlignedTraitTask,
     read_aligned_trait,
@@ -36,11 +43,6 @@ from mecfs_bio.build_system.task.gwaslab.gwaslab_genetic_corr_by_ct_ldsc_task im
     MULTI_TRAIT,
     PhenotypeInfo,
 )
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_rg import (
-    TraitLdscContext,
-    estimate_trait_context,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_ldsc_context import PppLdscContext
 from mecfs_bio.constants.gwaslab_constants import GWASLAB_RSID_COL
 
 
@@ -49,7 +51,7 @@ class TraitMatrix:
     """The study's traits over the shared context: z and n are (S, T); aliases, diagnostics and
     sample_infos are length T, in column order."""
 
-    context: PppLdscContext
+    context: ProteinLdscContext
     aliases: tuple[str, ...]
     z: np.ndarray
     n: np.ndarray

@@ -10,7 +10,9 @@ from typing import Protocol
 import polars as pl
 from attrs import frozen
 
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import read_gene_coords
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
+    read_gene_coords,
+)
 from mecfs_bio.constants.protein_coloc_constants import ProteinId
 from mecfs_bio.constants.vocabulary_classes.genomic_interval import GenomicInterval
 

@@ -30,6 +30,14 @@ from mecfs_bio.build_system.asset.file_asset import FileAsset
 from mecfs_bio.build_system.meta.meta import Meta
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
+    DEFAULT_N_BLOCKS,
+)
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_rg import (
+    BatchedRgResult,
+    TraitLdscContext,
+    batched_rg,
+)
 from mecfs_bio.build_system.task.fast_ct_ldsc.aligned_trait_task import (
     FastCtLdscAlignedTraitTask,
 )
@@ -43,12 +51,6 @@ from mecfs_bio.build_system.task.fast_ct_ldsc.trait_matrix import (
 )
 from mecfs_bio.build_system.task.fast_ct_ldsc.variant_index_task import (
     FastCtLdscVariantIndexTask,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import DEFAULT_N_BLOCKS
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_rg import (
-    BatchedRgResult,
-    TraitLdscContext,
-    batched_rg,
 )
 from mecfs_bio.build_system.wf.base_wf import WF
 from mecfs_bio.constants.fast_ct_ldsc_constants import (

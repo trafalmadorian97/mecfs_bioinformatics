@@ -7,7 +7,7 @@ taken from the LD scores (hg19 for the 1000 Genomes EUR reference). Rows are sor
 (CHR, POS, rsID), and each row records whether the variant is strand-ambiguous.
 
 Every downstream task derives the regression context from this index and the same LD scores with
-build_ppp_ldsc_context(..., build="19"), which drops strand-ambiguous variants and the hg19
+build_protein_ldsc_context(..., build="19"), which drops strand-ambiguous variants and the hg19
 extended MHC. The context is a deterministic function of the two assets, so every aligned trait
 and the all-pairs task see the same row set in the same order.
 """
@@ -34,6 +34,10 @@ from mecfs_bio.build_system.meta.reference_meta.reference_file_meta import (
 )
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
+    ProteinLdscContext,
+    build_protein_ldsc_context,
+)
 from mecfs_bio.build_system.task.consolidate_ld_scores_task import (
     LD_SCORE_CHROM_COL,
     LD_SCORE_POS_COL,
@@ -41,10 +45,6 @@ from mecfs_bio.build_system.task.consolidate_ld_scores_task import (
 )
 from mecfs_bio.build_system.task.harmonize_gwas_with_reference_table_via_rsid import (
     is_palindromic_expr,
-)
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_ldsc_context import (
-    PppLdscContext,
-    build_ppp_ldsc_context,
 )
 from mecfs_bio.build_system.task.task_util import produces_dataframe
 from mecfs_bio.build_system.wf.base_wf import WF
@@ -164,7 +164,7 @@ def read_dataframe_task(task: Task, fetch: Fetch) -> pl.DataFrame:
 class IndexedLdscContext:
     """The regression context plus its variants (rsID, EA, NEA, CHR, POS) in context row order."""
 
-    context: PppLdscContext
+    context: ProteinLdscContext
     variants: pl.DataFrame
 
     def __attrs_post_init__(self) -> None:
@@ -177,7 +177,7 @@ def load_indexed_ldsc_context(
     index_task: FastCtLdscVariantIndexTask, fetch: Fetch
 ) -> IndexedLdscContext:
     index_df = read_dataframe_task(index_task, fetch)
-    context = build_ppp_ldsc_context(
+    context = build_protein_ldsc_context(
         index_df=index_df,
         ld_df=read_dataframe_task(index_task.ld_scores_task, fetch),
         build=FAST_CT_LDSC_INDEX_BUILD,

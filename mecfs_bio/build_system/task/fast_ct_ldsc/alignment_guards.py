@@ -19,7 +19,9 @@ from __future__ import annotations
 
 from attrs import frozen
 
-from mecfs_bio.build_system.task.ppp_ldsc.trait_alignment import TraitAligned
+from mecfs_bio.build_system.task.batched_protein_ldsc.trait_alignment import (
+    TraitAligned,
+)
 from mecfs_bio.constants.genomic_coordinate_constants import GenomeBuild
 
 

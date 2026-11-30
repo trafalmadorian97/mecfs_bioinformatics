@@ -2,10 +2,12 @@ from mecfs_bio.asset_generator.ukbb_ppp_rg_asset_generator import generate_ppp_r
 from mecfs_bio.assets.gwas.rheumtoid_arthritis.decode_seropositive.analysis.ra_seropositive_standard_analysis import (
     SEROPOSITIVE_RA_STANDARD_ANALYSIS,
 )
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_rg_task import (
+    PppRgConfig,
+)
 from mecfs_bio.build_system.task.pipes.composite_pipe import CompositePipe
 from mecfs_bio.build_system.task.pipes.compute_beta_pipe import ComputeBetaPipe
 from mecfs_bio.build_system.task.pipes.compute_se_pipe import ComputeSEPipe
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_rg_task import PppRgConfig
 
 SEROPOSITIVE_RA_PPP_RG_TASKS = generate_ppp_rg_assets(
     "seropositive_ra_ppp_rg",
