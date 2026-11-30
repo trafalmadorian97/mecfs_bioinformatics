@@ -26,4 +26,4 @@ caption="SNP heritability computed by LDSC on the deCODE proteomics GWAS. Column
 }}
 
 
-Parallel to our observations for the PPP LDSC analysis, here we observe a high degree of similarity between the cis-excluded and all variants results.
+Parallel to our observations for the PPP LDSC analysis, here we observe a high degree of similarity between the cis-excluded and all variants results. Also, in general the intercepts and attenuation ratios indicate a low degree of confounding due to population stratification.
