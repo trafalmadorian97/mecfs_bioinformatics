@@ -16,7 +16,7 @@
     "custom.regex"
   ],
   "constraints": {
-    "pixi": "0.84.2"
+    "pixi": "0.85.0"
   },
   "customManagers": [
     {
@@ -70,7 +70,9 @@
         "invoke",
         "ruff",
         "typeguard",
-        "pyarrow"
+        "pyarrow",
+        "renovatebot/github-action",
+        "ghcr.io/renovatebot/renovate"
       ],
       "matchUpdateTypes": ["major","minor", "patch"],
       "automerge": true
