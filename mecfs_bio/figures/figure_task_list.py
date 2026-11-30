@@ -39,6 +39,9 @@ from mecfs_bio.assets.gwas.brainstem.whole_brainstem.xue_et_al.analysis.xue_whol
 from mecfs_bio.assets.gwas.c_reactive_protein.said_et_al.analysis.said_crp_standard_analysis import (
     SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS,
 )
+from mecfs_bio.assets.gwas.decode_somascan.decode_somascan_database.hapmap3.hapmap3_decode_smp_heritability import (
+    HAPMAP_3_DECODE_SMP_HERITABILITY_FIGURE_TABLE,
+)
 from mecfs_bio.assets.gwas.ebv_dna.nyeo_et_al.analysis.ebv_dna_standard_analysis import (
     EBV_DNA_STANDARD_ANALYSIS,
 )
@@ -610,6 +613,8 @@ ALL_FIGURE_TASKS: list[Task] = [
     # portas sleep duration
     PORTAS_SLEEP_DURATION_STANDARD_ANALYSIS.heritability_markdown_task_unwrap,
     PORTAS_SLEEP_DURATION_STANDARD_ANALYSIS.ldsc_diagnostic_plot_task_unwrap,
+    # deCODE somascan proeomics study
+    HAPMAP_3_DECODE_SMP_HERITABILITY_FIGURE_TABLE,
     # schematic diagrams for docs
     LD_SAME_BRANCH_CORRELATION_DIAGRAM,
     LIABILITY_THRESHOLD_MODEL_DIAGRAM,
