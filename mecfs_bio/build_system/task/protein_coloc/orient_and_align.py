@@ -20,10 +20,8 @@ percentile at 0.14 for SNVs with MAF >= 20% and falls off near 0.15; 224 variant
 100,000, relatively more indels) exceed 0.2. Sources from the same population differ less.
 
 With drop_multi_record_trait_positions, every trait row at a position holding more than one
-trait record is dropped first. A source whose rows are all two-allele tests (deCODE keeps only
-positions where Iceland has a single ALT) needs it: where the trait has several records at a
-position, its row for one ALT may pool the other ALTs' carriers with REF (as bcftools norm -m-
-codes them), so it does not measure the protein row's contrast. Other sources keep these rows.
+trait record is dropped first. This is an added safety measure for use on summary stats for which multi record
+positions may be ambiguous.
 """
 
 from collections.abc import Mapping
