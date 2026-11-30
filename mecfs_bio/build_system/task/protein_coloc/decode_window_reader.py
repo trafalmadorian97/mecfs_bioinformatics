@@ -228,10 +228,11 @@ def compressed_span(
     return CompressedSpan(lo=lo, hi=hi)
 
 
-class RemoteGzipSource(io.RawIOBase):
+class PrefetchedRemoteFile(io.RawIOBase):
     """
-    Seekable read-only view of a remote object for indexed_gzip. Reads inside the prefetched
-    span come from memory; any other read costs one range request.
+    Seekable read-only file view of a remote object, treated as raw bytes. Reads inside the
+    prefetched span come from memory; any other read costs one range request. DecodeWindowReader
+    gives it to indexed_gzip.IndexedGzipFile as the file to decompress.
     """
 
     def __init__(self, source: RangeSource, size: int) -> None:
@@ -418,7 +419,7 @@ class DecodeWindowReader(ProteinWindowReader):
         assert isinstance(asset, DirectoryAsset)
         stored = _load_stored_index(asset)
         _check_unchanged(task, stored, wf)
-        source = RemoteGzipSource(
+        source = PrefetchedRemoteFile(
             self.range_source_factory.open(
                 wf.s3_access.presigned_url(task.protein.ref, _PRESIGN_EXPIRES_S),
                 stored.size,
@@ -452,7 +453,7 @@ class DecodeWindowReader(ProteinWindowReader):
     def _read_window(
         self,
         f: indexed_gzip.IndexedGzipFile,
-        source: RemoteGzipSource,
+        source: PrefetchedRemoteFile,
         pool: ThreadPoolExecutor,
         stored: _StoredIndex,
         points: list[SeekPoint],
