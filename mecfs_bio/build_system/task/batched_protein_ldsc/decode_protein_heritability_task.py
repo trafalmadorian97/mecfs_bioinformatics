@@ -84,7 +84,7 @@ logger = structlog.get_logger()
 
 
 @frozen(slots=True)
-class _ProteinN:
+class DecodeProteinN:
     """Median, 5th and 95th percentile of a protein's per-variant N over the context."""
 
     median: float
@@ -93,9 +93,12 @@ class _ProteinN:
 
 
 @frozen(slots=True)
-class _ProteinStats:
-    chi2: np.ndarray
-    n: _ProteinN
+class DecodeProteinStats:
+    """z: (S,) signed z-score BETA/SE at the requested rows (index effect allele oriented, NaN
+    where the protein lacks the variant); n: the spread of the protein's N over those rows."""
+
+    z: np.ndarray
+    n: DecodeProteinN
 
 
 @frozen(slots=True)
@@ -190,26 +193,27 @@ class DecodeProteinHeritabilityTask(GeneratingTask):
         )
 
 
-def _read_protein(
-    task: BuildDecodeSomascanProteinTask, context: ProteinLdscContext, fetch: Fetch
-) -> _ProteinStats:
-    """The protein's chi^2 at the context variants and the spread of its N there."""
+def read_decode_protein_stats(
+    task: BuildDecodeSomascanProteinTask, row_pos: np.ndarray, fetch: Fetch
+) -> DecodeProteinStats:
+    """The protein's z-score at the given index rows and the spread of its N there.
+    row_pos: (S,) int positions into the protein's slim file (its index row order)."""
     frame = (
         scan_directory_member(fetch(task.asset_id), DECODE_SLIM_MEMBER)
         .select(GWASLAB_BETA_COL, GWASLAB_SE_COL, GWASLAB_SAMPLE_SIZE_COLUMN)
         .collect()
         .to_polars()
     )
-    beta = frame[GWASLAB_BETA_COL].to_numpy().astype(float)[context.row_pos]
-    se = frame[GWASLAB_SE_COL].to_numpy().astype(float)[context.row_pos]
+    beta = frame[GWASLAB_BETA_COL].to_numpy().astype(float)[row_pos]
+    se = frame[GWASLAB_SE_COL].to_numpy().astype(float)[row_pos]
     with np.errstate(invalid="ignore", divide="ignore"):
-        chi2 = (beta / se) ** 2
-    n = frame[GWASLAB_SAMPLE_SIZE_COLUMN].to_numpy().astype(float)[context.row_pos]
+        z = beta / se
+    n = frame[GWASLAB_SAMPLE_SIZE_COLUMN].to_numpy().astype(float)[row_pos]
     finite = n[np.isfinite(n)]
     assert finite.size > 0, f"protein {task.asset_id} has no N at the context variants"
-    return _ProteinStats(
-        chi2=chi2,
-        n=_ProteinN(
+    return DecodeProteinStats(
+        z=z,
+        n=DecodeProteinN(
             median=float(np.median(finite)),
             p05=float(np.quantile(finite, 0.05)),
             p95=float(np.quantile(finite, 0.95)),
@@ -224,9 +228,9 @@ def _process_batch(
     config: ProteinHeritabilityConfig,
     fetch: Fetch,
 ) -> list[dict]:
-    stats = [_read_protein(task, context, fetch) for task in batch]
+    stats = [read_decode_protein_stats(task, context.row_pos, fetch) for task in batch]
     protein_ids = [ProteinId(task.protein.seq_id) for task in batch]
-    chi2 = np.column_stack([s.chi2 for s in stats])
+    chi2 = np.column_stack([s.z for s in stats]) ** 2
     n_arr = np.asarray([s.n.median for s in stats])
     all_res = batched_h2(chi2, context.ld, n_arr, context.m, n_blocks=config.n_blocks)
     cis_res = batched_h2(
@@ -253,7 +257,7 @@ def _process_batch(
 
 def _make_row(
     task: BuildDecodeSomascanProteinTask,
-    n: _ProteinN,
+    n: DecodeProteinN,
     variant_set: ProteinVariantSet,
     res: BatchedH2Result,
     j: int,

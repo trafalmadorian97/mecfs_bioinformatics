@@ -134,7 +134,7 @@ ST3_VARIANT_SET_MISMATCH_ERR = (
 )
 
 
-def _read_sample_sizes(
+def read_ppp_sample_sizes(
     sample_size_task: PppProteinSampleSizeTask, fetch: Fetch
 ) -> dict[SynID, int]:
     """Synapse id -> sample size N from the sample-size table. The oid/gene it also carries
@@ -231,7 +231,7 @@ class PppProteinCrossTraitRgTask(GeneratingTask):
             fetch,
             trait_pipe=self.trait_pipe,
         )
-        sample_sizes = _read_sample_sizes(self.sample_size_task, fetch)
+        sample_sizes = read_ppp_sample_sizes(self.sample_size_task, fetch)
         # Empty in all-variants mode: nothing there consults a gene window.
         gene_coords = (
             read_gene_coords(_read_table(self.gene_coords_task, fetch))
@@ -420,7 +420,7 @@ def _process_batch(
         oids.append(protein_task.protein.oid)
         genes.append(protein_task.protein.gene)
         n_vec.append(float(sample_size))
-        z_cols.append(_read_protein_z(protein_task, context, fetch))
+        z_cols.append(read_ppp_protein_z(protein_task, context.row_pos, fetch))
     z_protein = np.column_stack(z_cols)
     n_arr = np.asarray(n_vec)
 
@@ -444,10 +444,11 @@ def _process_batch(
     ]
 
 
-def _read_protein_z(
-    protein_task: BuildSlimProteinParquetTask, context: ProteinLdscContext, fetch: Fetch
+def read_ppp_protein_z(
+    protein_task: BuildSlimProteinParquetTask, row_pos: np.ndarray, fetch: Fetch
 ) -> np.ndarray:
-    """Signed protein z-score (BETA/SE, index-effect-allele oriented) at the context SNPs."""
+    """Signed protein z-score (BETA/SE, index-effect-allele oriented) at the given index rows.
+    row_pos: (S,) int positions into the protein's slim file (its index row order)."""
     frame = (
         scan_dataframe_asset(
             fetch(protein_task.asset_id),
@@ -458,8 +459,8 @@ def _read_protein_z(
         .select(GWASLAB_BETA_COL, GWASLAB_SE_COL)
         .collect()
     )
-    beta = frame[GWASLAB_BETA_COL].to_numpy().astype(float)[context.row_pos]
-    se = frame[GWASLAB_SE_COL].to_numpy().astype(float)[context.row_pos]
+    beta = frame[GWASLAB_BETA_COL].to_numpy().astype(float)[row_pos]
+    se = frame[GWASLAB_SE_COL].to_numpy().astype(float)[row_pos]
     with np.errstate(invalid="ignore", divide="ignore"):
         return beta / se
 
