@@ -112,3 +112,19 @@ def test_filter_both_studies_h2_z() -> None:
     )
     assert out.height == 1
     assert out["x_h2_z"][0] == pytest.approx(5.0)
+
+
+def test_filter_both_studies_h2_z_drops_nan() -> None:
+    # Polars treats NaN >= 4 as True, so NaN h2 z must be dropped explicitly.
+    df = pl.DataFrame(
+        {
+            "x_h2": [0.5, float("nan"), 0.5],
+            "x_h2_se": [0.1, 0.1, 0.1],
+            "y_h2": [0.5, 0.5, 0.5],
+            "y_h2_se": [0.1, 0.1, float("nan")],
+        }
+    )
+    out = filter_both_studies_h2_z_pipe(study_a="x", study_b="y").process_eager_polars(
+        df
+    )
+    assert out.height == 1

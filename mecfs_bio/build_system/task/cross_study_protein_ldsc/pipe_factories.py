@@ -11,6 +11,7 @@ import narwhals as nw
 
 from mecfs_bio.build_system.task.pipes.composite_pipe import CompositePipe
 from mecfs_bio.build_system.task.pipes.drop_col_pipe import DropColPipe
+from mecfs_bio.build_system.task.pipes.drop_nan_pipe import DropNanPipe
 from mecfs_bio.build_system.task.pipes.expr_pipe import ExprPipe
 from mecfs_bio.build_system.task.pipes.filter_rows_by_min_in_col import (
     FilterRowsByMinInCol,
@@ -139,12 +140,17 @@ def h2_difference_pipe(*, study_a: str, study_b: str) -> CompositePipe:
 def filter_both_studies_h2_z_pipe(
     *, study_a: str, study_b: str, min_h2_z: float = DEFAULT_MIN_H2_Z
 ) -> CompositePipe:
-    """Add each study's h2 z-score, then keep rows where both are at least min_h2_z."""
+    """
+    Add each study's h2 z-score, then keep rows where both are at least min_h2_z. Rows with a
+    NaN or null h2 z are dropped first, since polars treats NaN >= min_h2_z as true.
+    """
     assert_distinct_study_names(name_a=study_a, name_b=study_b)
+    z_cols = [study_col(study_a, H2_Z_FIELD), study_col(study_b, H2_Z_FIELD)]
     return CompositePipe(
         [
             h2_z_pipe(study_name=study_a),
             h2_z_pipe(study_name=study_b),
+            DropNanPipe(cols=z_cols),
             FilterRowsByMinInCol(
                 min_value=min_h2_z, col=study_col(study_a, H2_Z_FIELD)
             ),
