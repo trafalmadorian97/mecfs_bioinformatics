@@ -216,7 +216,7 @@ class CrossStudyProteinRgTask(GeneratingTask):
 def _read_pairs(
     pairs_task: Task, study_a: ProteinStudy, study_b: ProteinStudy, fetch: Fetch
 ) -> list[_Pair]:
-    """The pairs, after checking that every assay is in its study."""
+    """The pairs, after checking that every assay is in its study and no pair repeats."""
     a_col = study_col(study_a.study_name, ASSAY_ID_FIELD)
     b_col = study_col(study_b.study_name, ASSAY_ID_FIELD)
     table = read_table(pairs_task, fetch).select(a_col, b_col, PAIR_UNIPROT_COL)
@@ -227,6 +227,16 @@ def _read_pairs(
             f"{len(missing)} {col} values are not assays of study "
             f"{study.study_name}, e.g. {missing[:5]}"
         )
+    duplicated = (
+        table.filter(pl.struct(a_col, b_col).is_duplicated())
+        .select(a_col, b_col)
+        .unique()
+        .sort(a_col, b_col)
+    )
+    assert duplicated.is_empty(), (
+        f"{duplicated.height} ({a_col}, {b_col}) pairs appear more than once, e.g. "
+        f"{duplicated.head(5).rows()}"
+    )
     return [_Pair(*row) for row in table.iter_rows()]
 
 

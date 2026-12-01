@@ -1,6 +1,6 @@
 """
 Materialize the PPP-deCODE assay pair table, the h2 comparison and its summary, and print the
-counts to check against expectations (1,980 pairs, 8 PPP UniProt disagreements, representatives
+counts to check against expectations (1,975 distinct pairs, 8 PPP UniProt disagreements, representatives
 equal to distinct UniProt count, comparison rows <= 2 x pairs). Also checks that both rg tasks
 build their dependency graphs; the rg tasks themselves are not run here.
 
@@ -38,6 +38,8 @@ def main() -> None:
     meta_to_path = DEFAULT_RUNNER.meta_to_path
     pairs = pl.read_parquet(meta_to_path(PPP_DECODE_ASSAY_PAIRS.meta))
     print(f"pairs: {pairs.height}")
+    n_keys = pairs.select(PPP_ASSAY_COL, DECODE_ASSAY_COL).n_unique()
+    assert n_keys == pairs.height, f"{pairs.height - n_keys} duplicated pair keys"
     print(f"distinct {PPP_ASSAY_COL}: {pairs[PPP_ASSAY_COL].n_unique()}")
     print(f"distinct {DECODE_ASSAY_COL}: {pairs[DECODE_ASSAY_COL].n_unique()}")
     print(f"distinct {PAIR_UNIPROT_COL}: {pairs[PAIR_UNIPROT_COL].n_unique()}")

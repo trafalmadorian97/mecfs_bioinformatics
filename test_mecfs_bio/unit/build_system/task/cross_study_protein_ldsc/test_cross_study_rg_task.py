@@ -269,3 +269,10 @@ def test_create_rejects_same_study_names(tmp_path: Path) -> None:
             ld_scores_task=world.ld_task,
             variant_set=PROTEIN_VARIANT_SET_ALL,
         )
+
+
+def test_duplicated_pair_fails(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.put_pairs(["a1", "a2", "a1"], ["b1", "b1", "b1"])
+    with pytest.raises(AssertionError, match="a1"):
+        world.run(_task(world, PROTEIN_VARIANT_SET_ALL, world.study_a()))

@@ -1,7 +1,7 @@
 """
 UKB-PPP Olink to deCODE SomaScan assay pairs, from ST29 of Eldjarn et al. 2023.
 
-One row per (OID, SeqId) pair that ST29 lists for the same protein, restricted to assays present
+One row per distinct (OID, SeqId) pair that ST29 lists for the same protein, restricted to assays present
 in both HapMap3 databases. Each pair carries ST29's Olink-SomaScan correlation in the deCODE
 samples, its confidence tier, whether each study's own UniProt accession for its assay agrees
 with ST29's, and a flag marking one representative pair per UniProt accession: the highest
@@ -36,6 +36,7 @@ from mecfs_bio.build_system.task.pipes.filter_rows_by_value import FilterRowsByV
 from mecfs_bio.build_system.task.pipes.rename_col_pipe import RenameColPipe
 from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.build_system.task.pipes.str_replace_pipe import StrReplacePipe
+from mecfs_bio.build_system.task.pipes.uniquepipe import UniquePipe
 from mecfs_bio.constants.cross_study_protein_constants import (
     ASSAY_ID_FIELD,
     PAIR_UNIPROT_COL,
@@ -92,6 +93,9 @@ PPP_DECODE_ASSAY_PAIRS = PipeDataFrameTask.create(
             new_col_name=CONFIDENCE_TIER_COL,
         ),
         SelectColPipe(cols_to_select=list(_RENAMES.values())),
+        # ST29 has rows that differ only in columns not kept here (e.g. "PAV olink"), which
+        # become exact duplicates after the select.
+        UniquePipe(by=list(_RENAMES.values()), keep="any"),
         match_pairs_to_study_pipe(
             study_name=PPP_STUDY.study_name,
             assay_to_uniprot=PPP_STUDY.assay_to_uniprot(),
