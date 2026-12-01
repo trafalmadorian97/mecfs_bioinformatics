@@ -12,14 +12,26 @@ import narwhals as nw
 from mecfs_bio.build_system.task.pipes.composite_pipe import CompositePipe
 from mecfs_bio.build_system.task.pipes.drop_col_pipe import DropColPipe
 from mecfs_bio.build_system.task.pipes.expr_pipe import ExprPipe
+from mecfs_bio.build_system.task.pipes.filter_rows_by_min_in_col import (
+    FilterRowsByMinInCol,
+)
 from mecfs_bio.build_system.task.pipes.filter_rows_by_value import FilterRowsByValue
+from mecfs_bio.build_system.task.pipes.rename_col_pipe import RenameColPipe
 from mecfs_bio.build_system.task.pipes.set_col_pipe import SetColToConstantPipe
 from mecfs_bio.build_system.task.pipes.sort_pipe import SortPipe
 from mecfs_bio.constants.cross_study_protein_constants import (
+    ABS_H2_DIFF_COL,
     ASSAY_ID_FIELD,
+    DEFAULT_MIN_H2_Z,
+    H2_DIFF_COL,
+    H2_DIFF_Z_COL,
+    H2_FIELD,
+    H2_SE_FIELD,
+    H2_Z_FIELD,
     PAIR_IS_REPRESENTATIVE_COL,
     PAIR_UNIPROT_COL,
     UNIPROT_AGREES_FIELD,
+    assert_distinct_study_names,
     study_col,
 )
 
@@ -78,5 +90,66 @@ def match_pairs_to_study_pipe(
         [
             FilterRowsByValue(target_column=assay_col, valid_values=known),
             ExprPipe(agrees.alias(study_col(study_name, UNIPROT_AGREES_FIELD))),
+        ]
+    )
+
+
+def prefix_columns_pipe(*, study_name: str, fields: tuple[str, ...]) -> CompositePipe:
+    """Rename each listed field to {study_name}_{field}, leaving other columns unchanged."""
+    return CompositePipe(
+        [RenameColPipe(old_name=f, new_name=study_col(study_name, f)) for f in fields]
+    )
+
+
+def h2_z_pipe(*, study_name: str) -> ExprPipe:
+    """Add {study_name}_h2_z = {study_name}_h2 / {study_name}_h2_se."""
+    return ExprPipe(
+        (
+            nw.col(study_col(study_name, H2_FIELD))
+            / nw.col(study_col(study_name, H2_SE_FIELD))
+        ).alias(study_col(study_name, H2_Z_FIELD))
+    )
+
+
+def h2_difference_pipe(*, study_a: str, study_b: str) -> CompositePipe:
+    """
+    Add each study's h2 z-score and the standardized difference in h2 between the two studies.
+
+    h2_diff = h2_a - h2_b, abs_h2_diff = |h2_diff|, and
+    h2_diff_z = h2_diff / sqrt(se_a^2 + se_b^2), where se is the h2 standard error. The
+    z-score's variance assumes the two studies' samples are independent.
+    """
+    assert_distinct_study_names(name_a=study_a, name_b=study_b)
+    diff = nw.col(study_col(study_a, H2_FIELD)) - nw.col(study_col(study_b, H2_FIELD))
+    se = (
+        nw.col(study_col(study_a, H2_SE_FIELD)) ** 2
+        + nw.col(study_col(study_b, H2_SE_FIELD)) ** 2
+    ).sqrt()
+    return CompositePipe(
+        [
+            h2_z_pipe(study_name=study_a),
+            h2_z_pipe(study_name=study_b),
+            ExprPipe(diff.alias(H2_DIFF_COL)),
+            ExprPipe(diff.abs().alias(ABS_H2_DIFF_COL)),
+            ExprPipe((diff / se).alias(H2_DIFF_Z_COL)),
+        ]
+    )
+
+
+def filter_both_studies_h2_z_pipe(
+    *, study_a: str, study_b: str, min_h2_z: float = DEFAULT_MIN_H2_Z
+) -> CompositePipe:
+    """Add each study's h2 z-score, then keep rows where both are at least min_h2_z."""
+    assert_distinct_study_names(name_a=study_a, name_b=study_b)
+    return CompositePipe(
+        [
+            h2_z_pipe(study_name=study_a),
+            h2_z_pipe(study_name=study_b),
+            FilterRowsByMinInCol(
+                min_value=min_h2_z, col=study_col(study_a, H2_Z_FIELD)
+            ),
+            FilterRowsByMinInCol(
+                min_value=min_h2_z, col=study_col(study_b, H2_Z_FIELD)
+            ),
         ]
     )

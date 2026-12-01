@@ -2,8 +2,11 @@ import polars as pl
 import pytest
 
 from mecfs_bio.build_system.task.cross_study_protein_ldsc.pipe_factories import (
+    filter_both_studies_h2_z_pipe,
+    h2_difference_pipe,
     mark_representative_pair_pipe,
     match_pairs_to_study_pipe,
+    prefix_columns_pipe,
 )
 from mecfs_bio.constants.cross_study_protein_constants import (
     H2_FIELD,
@@ -63,3 +66,49 @@ def test_study_name_validation() -> None:
         assert_valid_study_name("PPP")
     with pytest.raises(AssertionError):
         assert_distinct_study_names(name_a="x", name_b="x")
+
+
+def test_prefix_columns_leaves_unlisted_columns() -> None:
+    out = prefix_columns_pipe(
+        study_name="x", fields=("assay_id", "h2")
+    ).process_eager_polars(
+        pl.DataFrame({"assay_id": ["a"], "h2": [0.1], "variant_set": ["all_variants"]})
+    )
+    assert out.columns == ["x_assay_id", "x_h2", "variant_set"]
+
+
+def test_h2_difference_columns() -> None:
+    df = pl.DataFrame(
+        {"x_h2": [0.30], "x_h2_se": [0.03], "y_h2": [0.10], "y_h2_se": [0.04]}
+    )
+    out = h2_difference_pipe(study_a="x", study_b="y").process_eager_polars(df)
+    assert out["h2_diff"][0] == pytest.approx(0.20)
+    assert out["abs_h2_diff"][0] == pytest.approx(0.20)
+    assert out["h2_diff_z"][0] == pytest.approx(0.20 / 0.05)
+    assert out["x_h2_z"][0] == pytest.approx(10.0)
+    assert out["y_h2_z"][0] == pytest.approx(2.5)
+
+
+def test_h2_difference_abs_of_negative_difference() -> None:
+    df = pl.DataFrame(
+        {"x_h2": [0.10], "x_h2_se": [0.03], "y_h2": [0.30], "y_h2_se": [0.04]}
+    )
+    out = h2_difference_pipe(study_a="x", study_b="y").process_eager_polars(df)
+    assert out["h2_diff"][0] == pytest.approx(-0.20)
+    assert out["abs_h2_diff"][0] == pytest.approx(0.20)
+
+
+def test_filter_both_studies_h2_z() -> None:
+    df = pl.DataFrame(
+        {
+            "x_h2": [0.5, 0.5, 0.1],
+            "x_h2_se": [0.1, 0.1, 0.1],
+            "y_h2": [0.5, 0.1, 0.5],
+            "y_h2_se": [0.1, 0.1, 0.1],
+        }
+    )
+    out = filter_both_studies_h2_z_pipe(study_a="x", study_b="y").process_eager_polars(
+        df
+    )
+    assert out.height == 1
+    assert out["x_h2_z"][0] == pytest.approx(5.0)
