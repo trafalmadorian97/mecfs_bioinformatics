@@ -14,6 +14,7 @@ from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
     exact_h2_single,
 )
 from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_rg import (
+    _BatchedSideH2,
     batched_rg,
     estimate_trait_context,
     exact_rg_single,
@@ -347,3 +348,37 @@ def test_paired_nonpositive_h2_reports_nan_rg_but_finite_h2() -> None:
     assert np.isfinite(res.h2_b[0])
     assert np.isfinite(res.h2_b_se[0])
     assert np.isfinite(res.rg[1])
+
+
+def _side_h2_fields(
+    *, s: int = 5, k: int = 3, n_blocks: int = 4
+) -> dict[str, np.ndarray]:
+    return dict(
+        z=np.zeros((s, k)),
+        chi=np.zeros((s, k)),
+        n=np.ones((s, k)),
+        keep=np.ones((s, k), dtype=bool),
+        h2=np.zeros(k),
+        h2_delete=np.zeros((n_blocks, k)),
+        h2_se=np.zeros(k),
+        intercept=np.ones(k),
+        n_bar=np.ones(k),
+        n_snps=np.full(k, s, dtype=np.int64),
+    )
+
+
+@pytest.mark.parametrize(
+    "field, bad",
+    [
+        ("chi", np.zeros(5)),  # wrong ndim
+        ("n", np.ones((4, 3))),  # S disagrees with z
+        ("h2_delete", np.zeros((4, 2))),  # K disagrees with z
+        ("h2_se", np.zeros(2)),  # K disagrees with z
+        ("keep", np.ones((5, 3))),  # float where bool is required
+        ("n_snps", np.full(3, 5.0)),  # float where int is required
+    ],
+)
+def test_side_h2_rejects_malformed_arrays(field: str, bad: np.ndarray) -> None:
+    _BatchedSideH2(**_side_h2_fields())
+    with pytest.raises(AssertionError):
+        _BatchedSideH2(**{**_side_h2_fields(), field: bad})

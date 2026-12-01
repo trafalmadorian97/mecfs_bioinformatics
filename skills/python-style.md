@@ -37,9 +37,11 @@ mistakes, and make call sites self-documenting.
 - **Make invalid states unrepresentable.** If an attrs field is meaningful only in some
   configurations, type it as optional (`str | None`) and assert the cross-field rule in
   `__attrs_post_init__`.
-- **Assert numpy invariants in `__attrs_post_init__`** for attrs classes holding arrays (`ndim`,
-  shared length, `dtype.kind`), including private helper classes. A shape comment is not enforced;
-  an assert is.
+- **Assert numpy invariants in `__attrs_post_init__`** for attrs classes holding arrays,
+  including private helper classes. Read the named dimensions (e.g. S, K, B) off one or two anchor
+  arrays, then assert every array's full shape tuple against them (this checks `ndim` and
+  cross-array consistency together) and its `dtype.kind`. A shape comment is not enforced; an
+  assert is.
 
 ## Functions
 
@@ -66,6 +68,8 @@ mistakes, and make call sites self-documenting.
   shape such as `(S, q)` is defined in a nearby docstring (a module-level dimension glossary works
   well). Define acronyms and terse library names in every file that uses them. For code that
   assembles linear-algebra objects, write out the equations and map each parameter to its term.
+- **Document array-holding classes one row per array**: `name: (shape) dtype. Meaning.`, after
+  a line defining the dimension letters.
 
 ## Dataframes
 

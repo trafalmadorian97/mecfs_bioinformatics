@@ -218,11 +218,19 @@ class _BatchedSideH2:
     """One side's per-column LDSC heritability over the shared SNP set, plus the arrays the
     covariance step reuses.
 
-    z, chi, n, keep are (S, K): z is the signed z-score zeroed off the finite set, chi = z^2, n
-    the per-SNP sample size (zeroed off the finite set when it has non-finite entries; otherwise
-    the caller's array, possibly a broadcast view), and keep the kept SNPs (finite, passing
-    the chi-square filter, not excluded). h2, h2_se, intercept, n_bar are (K,); h2_delete is the
-    (n_blocks, K) leave-one-block-out h2; n_snps is the (K,) kept count.
+    Dimensions: S = SNPs in the shared set, K = columns (assays), B = jackknife blocks.
+
+    z: (S, K) float. Signed z-score, zeroed off the finite set.
+    chi: (S, K) float. Chi-square statistic, z^2.
+    n: (S, K) float. Per-SNP sample size, zeroed off the finite set when it has non-finite
+        entries; otherwise the caller's array, possibly a broadcast view.
+    keep: (S, K) bool. Kept SNPs: finite, passing the chi-square filter, and not excluded.
+    h2: (K,) float. SNP heritability.
+    h2_delete: (B, K) float. Leave-one-block-out SNP heritability.
+    h2_se: (K,) float. Delete-block jackknife standard error of h2.
+    intercept: (K,) float. LDSC intercept.
+    n_bar: (K,) float. Mean sample size over the kept SNPs.
+    n_snps: (K,) int. Number of kept SNPs.
     """
 
     z: np.ndarray
@@ -235,6 +243,30 @@ class _BatchedSideH2:
     intercept: np.ndarray
     n_bar: np.ndarray
     n_snps: np.ndarray
+
+    def __attrs_post_init__(self) -> None:
+        assert self.z.ndim == 2, f"z must be 2-D (S, K), got shape {self.z.shape}"
+        s, k = self.z.shape
+        assert self.h2_delete.ndim == 2, (
+            f"h2_delete must be 2-D (B, K), got shape {self.h2_delete.shape}"
+        )
+        n_blocks = self.h2_delete.shape[0]
+        for name, arr, shape, kind in (
+            ("z", self.z, (s, k), "f"),
+            ("chi", self.chi, (s, k), "f"),
+            ("n", self.n, (s, k), "f"),
+            ("keep", self.keep, (s, k), "b"),
+            ("h2", self.h2, (k,), "f"),
+            ("h2_delete", self.h2_delete, (n_blocks, k), "f"),
+            ("h2_se", self.h2_se, (k,), "f"),
+            ("intercept", self.intercept, (k,), "f"),
+            ("n_bar", self.n_bar, (k,), "f"),
+            ("n_snps", self.n_snps, (k,), "i"),
+        ):
+            assert arr.shape == shape, f"{name} has shape {arr.shape}, expected {shape}"
+            assert arr.dtype.kind == kind, (
+                f"{name} must be {kind!r}-kind, got dtype {arr.dtype}"
+            )
 
 
 def _batched_side_h2(
