@@ -219,7 +219,8 @@ class _BatchedSideH2:
     covariance step reuses.
 
     z, chi, n, keep are (S, K): z is the signed z-score zeroed off the finite set, chi = z^2, n
-    the per-SNP sample size zeroed off the finite set, and keep the kept SNPs (finite, passing
+    the per-SNP sample size (zeroed off the finite set when it has non-finite entries; otherwise
+    the caller's array, possibly a broadcast view), and keep the kept SNPs (finite, passing
     the chi-square filter, not excluded). h2, h2_se, intercept, n_bar are (K,); h2_delete is the
     (n_blocks, K) leave-one-block-out h2; n_snps is the (K,) kept count.
     """
@@ -259,7 +260,11 @@ def _batched_side_h2(
     finite = np.isfinite(z)
     z0 = np.where(finite, z, 0.0)
     chi = z0 * z0
-    n0 = np.where(finite, n.astype(float), 0.0)
+    # Every use of n is masked by keep, but a NaN N would survive the weight's multiply-by-keep
+    # as NaN, so zero N off the finite set; an all-finite N (the usual broadcast view) is used
+    # as is, which avoids materializing an (S, K) copy.
+    n_float = n.astype(float, copy=False)
+    n0 = n_float if np.isfinite(n_float).all() else np.where(finite, n_float, 0.0)
     threshold = _chisq_threshold(np.nanmax(n, axis=0))
     keep = finite & (chi <= threshold[None, :])
     if exclude is not None:
