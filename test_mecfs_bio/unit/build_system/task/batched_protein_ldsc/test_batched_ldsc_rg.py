@@ -17,6 +17,7 @@ from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_rg import (
     batched_rg,
     estimate_trait_context,
     exact_rg_single,
+    paired_rg,
 )
 
 _N_BLOCKS = 20
@@ -233,3 +234,116 @@ def test_constant_matrix_n_equals_vector_n() -> None:
     )
     np.testing.assert_allclose(mat.rg, vec.rg, rtol=1e-12)
     np.testing.assert_allclose(mat.rg_se, vec.rg_se, rtol=1e-12)
+
+
+def _paired_inputs(seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """ld, z_a (the trait tiled to K columns), z_b (the proteins) and a constant (S, K) N."""
+    ld, z_trait, _, z_protein = _synthetic(seed=seed)
+    k = z_protein.shape[1]
+    z_a = np.tile(z_trait[:, None], (1, k))
+    n = np.broadcast_to(np.float64(_N), z_protein.shape)
+    return ld, z_a, z_protein, n
+
+
+def test_paired_matches_batched_point_estimates() -> None:
+    ld, z_trait, n_trait, z_protein = _synthetic(seed=3)
+    k = z_protein.shape[1]
+    trait_ctx = estimate_trait_context(
+        z_trait=z_trait, n_trait=n_trait, ld=ld, m=_M, n_blocks=_N_BLOCKS
+    )
+    ref = batched_rg(
+        trait_ctx,
+        z_protein=z_protein,
+        ld=ld,
+        n_protein=np.full(k, _N),
+        m=_M,
+        n_blocks=_N_BLOCKS,
+    )
+    n = np.broadcast_to(np.float64(_N), z_protein.shape)
+    res = paired_rg(
+        z_a=np.tile(z_trait[:, None], (1, k)),
+        n_a=n,
+        z_b=z_protein,
+        n_b=n,
+        ld=ld,
+        m=_M,
+        n_blocks=_N_BLOCKS,
+    )
+    np.testing.assert_allclose(res.rg, ref.rg, rtol=1e-10)
+    np.testing.assert_allclose(res.rg_se, ref.rg_se, rtol=1e-10)
+    np.testing.assert_allclose(res.gcov, ref.gcov, rtol=1e-10)
+    np.testing.assert_allclose(res.gcov_intercept, ref.gcov_intercept, rtol=1e-10)
+    np.testing.assert_allclose(res.h2_b, ref.h2_protein, rtol=1e-10)
+    np.testing.assert_allclose(res.h2_a, np.full(k, trait_ctx.h2), rtol=1e-10)
+    np.testing.assert_allclose(res.h2_a_se, np.full(k, trait_ctx.h2_se), rtol=1e-10)
+    np.testing.assert_allclose(
+        res.h2_a_intercept, np.full(k, trait_ctx.intercept), rtol=1e-10
+    )
+    np.testing.assert_array_equal(res.n_snps_cov, ref.n_snps)
+    np.testing.assert_array_equal(res.n_snps_a, np.full(k, trait_ctx.n_snps))
+
+
+def test_paired_matches_exact_with_exclusion() -> None:
+    ld, z_a, z_b, n = _paired_inputs(seed=1)
+    exclude = np.zeros(z_b.shape, dtype=bool)
+    exclude[1000:1200, 0] = True
+    res = paired_rg(
+        z_a=z_a[:, :1],
+        n_a=n[:, :1],
+        z_b=z_b[:, :1],
+        n_b=n[:, :1],
+        ld=ld,
+        m=_M,
+        n_blocks=_N_BLOCKS,
+        exclude=exclude[:, :1],
+    )
+    # exact_rg_single excludes only on the protein side, so drop the block from side a by hand.
+    z_a_excluded = np.where(exclude[:, 0], np.nan, z_a[:, 0])
+    exact = exact_rg_single(
+        z_a_excluded,
+        _N,
+        z_b[:, 0],
+        ld,
+        _N,
+        _M,
+        n_blocks=_N_BLOCKS,
+        exclude=exclude[:, 0],
+    )
+    assert res.rg[0] == pytest.approx(exact.rg, rel=1e-10)
+    assert res.gcov[0] == pytest.approx(exact.gcov, rel=1e-10)
+    assert res.gcov_intercept[0] == pytest.approx(exact.gcov_intercept, rel=1e-10)
+    assert res.h2_a[0] == pytest.approx(exact.h2_trait, rel=1e-10)
+    assert res.h2_b[0] == pytest.approx(exact.h2_protein, rel=1e-10)
+
+
+def test_paired_is_symmetric() -> None:
+    ld, z_a, z_b, n = _paired_inputs(seed=7)
+    ab = paired_rg(z_a=z_a, n_a=n, z_b=z_b, n_b=n, ld=ld, m=_M, n_blocks=_N_BLOCKS)
+    ba = paired_rg(z_a=z_b, n_a=n, z_b=z_a, n_b=n, ld=ld, m=_M, n_blocks=_N_BLOCKS)
+    np.testing.assert_allclose(ab.rg, ba.rg, rtol=1e-12)
+    np.testing.assert_allclose(ab.rg_se, ba.rg_se, rtol=1e-12)
+    np.testing.assert_allclose(ab.gcov, ba.gcov, rtol=1e-12)
+    np.testing.assert_allclose(ab.h2_a, ba.h2_b, rtol=1e-12)
+    np.testing.assert_allclose(ab.h2_b_se, ba.h2_a_se, rtol=1e-12)
+
+
+def test_paired_identical_columns_give_rg_one() -> None:
+    ld, _, z_b, n = _paired_inputs(seed=8)
+    res = paired_rg(z_a=z_b, n_a=n, z_b=z_b, n_b=n, ld=ld, m=_M, n_blocks=_N_BLOCKS)
+    np.testing.assert_allclose(res.rg, 1.0, atol=1e-12)
+
+
+def test_paired_nonpositive_h2_reports_nan_rg_but_finite_h2() -> None:
+    ld, z_a, z_b, n = _paired_inputs(seed=9)
+    rng = np.random.default_rng(9)
+    # Chi-square falling with LD score gives a negative LDSC slope, hence negative h2.
+    z_b[:, 0] = rng.standard_normal(ld.size) * np.sqrt(
+        np.maximum(1.5 - 0.025 * ld, 0.05)
+    )
+    res = paired_rg(z_a=z_a, n_a=n, z_b=z_b, n_b=n, ld=ld, m=_M, n_blocks=_N_BLOCKS)
+    assert res.h2_b[0] < 0
+    assert np.isnan(res.rg[0])
+    assert np.isnan(res.rg_se[0])
+    assert np.isfinite(res.h2_b[0])
+    assert np.isfinite(res.h2_b_se[0])
+    assert np.isfinite(res.rg[1])

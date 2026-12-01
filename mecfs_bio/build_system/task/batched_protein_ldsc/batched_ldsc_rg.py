@@ -30,11 +30,16 @@ gcov and h2_protein are combined with the once-computed h2_trait deletes at the 
 to form per-block rg values, and rg_se is their jackknife spread. This is the classic ldsc rg SE.
 The same leave-one-block-out solves also yield intercept deletes, so the h2/gcov intercepts and
 the h2/gcov slopes all get delete-block jackknife standard errors.
+
+paired_rg is the symmetric variant for comparing two studies: column j of study a is paired with
+column j of study b, so both sides are (S, K) and both heritabilities are per column. Each side's
+h2 goes through the same _batched_side_h2 as the protein side of batched_rg.
 """
 
 from __future__ import annotations
 
 import numpy as np
+from attrs import fields as attrs_fields
 from attrs import frozen
 from scipy.stats import norm
 
@@ -209,6 +214,78 @@ def _column_mean_over_keep(
 
 
 @frozen(slots=True)
+class _BatchedSideH2:
+    """One side's per-column LDSC heritability over the shared SNP set, plus the arrays the
+    covariance step reuses.
+
+    z, chi, n, keep are (S, K): z is the signed z-score zeroed off the finite set, chi = z^2, n
+    the per-SNP sample size zeroed off the finite set, and keep the kept SNPs (finite, passing
+    the chi-square filter, not excluded). h2, h2_se, intercept, n_bar are (K,); h2_delete is the
+    (n_blocks, K) leave-one-block-out h2; n_snps is the (K,) kept count.
+    """
+
+    z: np.ndarray
+    chi: np.ndarray
+    n: np.ndarray
+    keep: np.ndarray
+    h2: np.ndarray
+    h2_delete: np.ndarray
+    h2_se: np.ndarray
+    intercept: np.ndarray
+    n_bar: np.ndarray
+    n_snps: np.ndarray
+
+
+def _batched_side_h2(
+    *,
+    z: np.ndarray,
+    n: np.ndarray,
+    ld: np.ndarray,
+    m: float,
+    n_blocks: int,
+    exclude: np.ndarray | None,
+) -> _BatchedSideH2:
+    """Per-column LDSC heritability for K columns sharing the SNP set.
+
+    z: (S, K) signed z-score, NaN where absent. n: (S, K) per-SNP sample size (may be a
+    broadcast view; NaN allowed where z is NaN); each column's chi-square filter uses that
+    column's max N. exclude: optional (S, K) boolean; True drops that variant for that column.
+    The weight is omega = het * oc (the univariate PRODUCT), with het from the column's own
+    kept-set aggregate h2.
+    """
+    assert n.shape == z.shape, f"n shape {n.shape} must match z shape {z.shape}"
+    ldm = np.maximum(ld, 1.0)
+    oc = 1.0 / ldm
+    finite = np.isfinite(z)
+    z0 = np.where(finite, z, 0.0)
+    chi = z0 * z0
+    n0 = np.where(finite, n.astype(float), 0.0)
+    threshold = _chisq_threshold(np.nanmax(n, axis=0))
+    keep = finite & (chi <= threshold[None, :])
+    if exclude is not None:
+        keep = keep & ~exclude
+
+    tot_agg = _aggregate_h2(chi, ld, n0, keep, m)
+    w = _sqrt_het(tot_agg, ldm, n0, m) ** 2 * oc[:, None] * keep
+    fit = _blocked_wls(w=w, y=chi, ld=ld, n_blocks=n_blocks)
+    cnt = keep.sum(0).astype(float)
+    n_bar = _column_mean_over_keep(n0, keep, cnt)
+    h2_delete = fit.slope_delete / n_bar[None, :] * m
+    return _BatchedSideH2(
+        z=z0,
+        chi=chi,
+        n=n0,
+        keep=keep,
+        h2=fit.slope / n_bar * m,
+        h2_delete=h2_delete,
+        h2_se=_delete_jackknife_se(h2_delete),
+        intercept=fit.intercept,
+        n_bar=n_bar,
+        n_snps=cnt.astype(np.int64),
+    )
+
+
+@frozen(slots=True)
 class TraitLdscContext:
     """The trait-only LDSC quantities, computed once and reused for every protein.
 
@@ -373,32 +450,18 @@ def batched_rg(
     ldm = np.maximum(ld, 1.0)
     oc = 1.0 / ldm
 
-    finite_p = np.isfinite(z_protein)
-    z_p = np.where(finite_p, z_protein, 0.0)
-    chi_p = z_p * z_p
     if n_protein.ndim == 1:
-        n_p = np.broadcast_to(n_protein.astype(float), (s, k))
-        keep_p = finite_p & (chi_p <= _chisq_threshold(n_protein)[None, :])
-    else:
-        # Per-SNP N: zero off the finite set and filter on each column's max N, exactly as
-        # estimate_trait_context does for the first side.
-        assert n_protein.shape == z_protein.shape, (
-            f"n_protein shape {n_protein.shape} must match z_protein shape {z_protein.shape}"
-        )
-        n_p = np.where(finite_p, n_protein.astype(float), 0.0)
-        threshold = _chisq_threshold(np.nanmax(n_protein, axis=0))
-        keep_p = finite_p & (chi_p <= threshold[None, :])
-    if exclude is not None:
-        keep_p = keep_p & ~exclude
-
-    # Protein heritability: own-set aggregate-h2, weight het*oc (the univariate PRODUCT).
-    tot_agg_p = _aggregate_h2(chi_p, ld, n_p, keep_p, m)
-    w_p = _sqrt_het(tot_agg_p, ldm, n_p, m) ** 2 * oc[:, None] * keep_p
-    fit_p = _blocked_wls(w=w_p, y=chi_p, ld=ld, n_blocks=n_blocks)
-    cnt_p = keep_p.sum(0).astype(float)
-    n_bar_p = _column_mean_over_keep(n_p, keep_p, cnt_p)
-    h2_p = fit_p.slope / n_bar_p * m
-    h2_p_del = fit_p.slope_delete / n_bar_p[None, :] * m
+        n_protein = np.broadcast_to(n_protein.astype(float), (s, k))
+    side_p = _batched_side_h2(
+        z=z_protein, n=n_protein, ld=ld, m=m, n_blocks=n_blocks, exclude=exclude
+    )
+    z_p = side_p.z
+    chi_p = side_p.chi
+    n_p = side_p.n
+    keep_p = side_p.keep
+    n_bar_p = side_p.n_bar
+    h2_p = side_p.h2
+    h2_p_del = side_p.h2_delete
 
     # Trait-protein covariance on the intersection: het weights use intersection aggregate-h2.
     keep_cov = trait_ctx.keep[:, None] & keep_p
@@ -421,21 +484,20 @@ def batched_rg(
     gcov = fit_cov.slope / n_bar_cov * m
     gcov_del = fit_cov.slope_delete / n_bar_cov[None, :] * m
 
-    # rg and its delete-block jackknife SE on the ratio.
-    invalid = (h2_p <= 0.0) | (trait_ctx.h2 <= 0.0)
-    with np.errstate(invalid="ignore"):
-        rg = np.where(invalid, np.nan, gcov / np.sqrt(trait_ctx.h2 * h2_p))
-        denom_del = np.sqrt(trait_ctx.h2_delete[:, None] * h2_p_del)
-        rg_del = gcov_del / denom_del
-        rg_se = np.where(invalid, np.nan, _delete_jackknife_se(rg_del))
-        rg_z = rg / rg_se
-    rg_p = 2.0 * norm.sf(np.abs(rg_z))
+    rg_est = _rg_with_jackknife(
+        gcov=gcov,
+        gcov_delete=gcov_del,
+        h2_a=np.full(k, trait_ctx.h2),
+        h2_a_delete=trait_ctx.h2_delete[:, None],
+        h2_b=h2_p,
+        h2_b_delete=h2_p_del,
+    )
 
     return BatchedRgResult(
-        rg=rg,
-        rg_se=rg_se,
-        rg_z=rg_z,
-        rg_p=rg_p,
+        rg=rg_est.rg,
+        rg_se=rg_est.rg_se,
+        rg_z=rg_est.rg_z,
+        rg_p=rg_est.rg_p,
         gcov=gcov,
         gcov_se=_delete_jackknife_se(gcov_del),
         gcov_intercept=fit_cov.intercept,
@@ -446,6 +508,188 @@ def batched_rg(
         h2_trait=trait_ctx.h2,
         n_bar_trait=trait_ctx.n_bar,
     )
+
+
+@frozen(slots=True)
+class PairedRgResult:
+    """Per-pair cross-study rg outputs, all length-K arrays in input column order.
+
+    Column j pairs column j of study a with column j of study b. Each side's h2 is estimated on
+    its own kept set and gcov on the pair's intersection (n_snps_cov SNPs). rg and rg_se are NaN
+    where either h2 <= 0, but every h2 and h2_se is still reported.
+    """
+
+    rg: np.ndarray
+    rg_se: np.ndarray
+    rg_z: np.ndarray
+    rg_p: np.ndarray
+    gcov: np.ndarray
+    gcov_se: np.ndarray
+    gcov_intercept: np.ndarray
+    gcov_intercept_se: np.ndarray
+    h2_a: np.ndarray
+    h2_a_se: np.ndarray
+    h2_a_intercept: np.ndarray
+    n_bar_a: np.ndarray
+    n_snps_a: np.ndarray
+    h2_b: np.ndarray
+    h2_b_se: np.ndarray
+    h2_b_intercept: np.ndarray
+    n_bar_b: np.ndarray
+    n_snps_b: np.ndarray
+    n_snps_cov: np.ndarray
+
+    def __attrs_post_init__(self) -> None:
+        k = self.rg.shape[0]
+        int_fields = {"n_snps_a", "n_snps_b", "n_snps_cov"}
+        for name in (f.name for f in attrs_fields(PairedRgResult)):
+            arr = getattr(self, name)
+            kind = "i" if name in int_fields else "f"
+            assert arr.ndim == 1, f"{name} must be 1-D, got shape {arr.shape}"
+            assert arr.shape[0] == k, f"{name} has length {arr.shape[0]}, expected {k}"
+            assert arr.dtype.kind == kind, (
+                f"{name} must be {kind!r}-kind, got dtype {arr.dtype}"
+            )
+
+
+def paired_rg(
+    *,
+    z_a: np.ndarray,
+    n_a: np.ndarray,
+    z_b: np.ndarray,
+    n_b: np.ndarray,
+    ld: np.ndarray,
+    m: float,
+    n_blocks: int = DEFAULT_N_BLOCKS,
+    exclude: np.ndarray | None = None,
+) -> PairedRgResult:
+    """Symmetric cross-trait rg for K column pairs sharing the SNP set.
+
+    rg_j = gcov_j / sqrt(h2_a_j * h2_b_j), with gcov the cross-trait LDSC slope (free intercept)
+    and the rg SE a delete-block jackknife on the ratio, as in batched_rg.
+
+    z_a, z_b: (S, K) signed z-scores, both oriented to the same effect allele, NaN where absent.
+    n_a, n_b: (S, K) per-SNP sample sizes; broadcast views are fine. ld: (S,) LD score,
+    genome-sorted for contiguous jackknife blocks. m: total reference-SNP count. exclude:
+    optional (S, K) boolean; True drops that variant from BOTH sides of that pair.
+    """
+    assert z_a.shape == z_b.shape, f"z_a shape {z_a.shape} != z_b shape {z_b.shape}"
+    assert z_a.ndim == 2 and z_a.shape[0] == ld.shape[0], (
+        f"z must be (S, K) with S = {ld.shape[0]}, got {z_a.shape}"
+    )
+    side_a = _batched_side_h2(
+        z=z_a, n=n_a, ld=ld, m=m, n_blocks=n_blocks, exclude=exclude
+    )
+    side_b = _batched_side_h2(
+        z=z_b, n=n_b, ld=ld, m=m, n_blocks=n_blocks, exclude=exclude
+    )
+    cov = _batched_cov(side_a=side_a, side_b=side_b, ld=ld, m=m, n_blocks=n_blocks)
+    rg = _rg_with_jackknife(
+        gcov=cov.gcov,
+        gcov_delete=cov.gcov_delete,
+        h2_a=side_a.h2,
+        h2_a_delete=side_a.h2_delete,
+        h2_b=side_b.h2,
+        h2_b_delete=side_b.h2_delete,
+    )
+    return PairedRgResult(
+        rg=rg.rg,
+        rg_se=rg.rg_se,
+        rg_z=rg.rg_z,
+        rg_p=rg.rg_p,
+        gcov=cov.gcov,
+        gcov_se=_delete_jackknife_se(cov.gcov_delete),
+        gcov_intercept=cov.intercept,
+        gcov_intercept_se=_delete_jackknife_se(cov.intercept_delete),
+        h2_a=side_a.h2,
+        h2_a_se=side_a.h2_se,
+        h2_a_intercept=side_a.intercept,
+        n_bar_a=side_a.n_bar,
+        n_snps_a=side_a.n_snps,
+        h2_b=side_b.h2,
+        h2_b_se=side_b.h2_se,
+        h2_b_intercept=side_b.intercept,
+        n_bar_b=side_b.n_bar,
+        n_snps_b=side_b.n_snps,
+        n_snps_cov=cov.n_snps,
+    )
+
+
+@frozen(slots=True)
+class _BatchedCov:
+    """Cross-trait LDSC covariance per column pair: gcov, intercept and n_snps are (K,);
+    gcov_delete and intercept_delete are the (n_blocks, K) leave-one-block-out values."""
+
+    gcov: np.ndarray
+    gcov_delete: np.ndarray
+    intercept: np.ndarray
+    intercept_delete: np.ndarray
+    n_snps: np.ndarray
+
+
+def _batched_cov(
+    *,
+    side_a: _BatchedSideH2,
+    side_b: _BatchedSideH2,
+    ld: np.ndarray,
+    m: float,
+    n_blocks: int,
+) -> _BatchedCov:
+    """Covariance on the pair intersection, with weight omega_cov = oc * (sqrt(het_a) +
+    sqrt(het_b))^2 and het from intersection aggregate h2, exactly as in batched_rg.
+    gcov = slope * m / sqrt(mean N_a * mean N_b), the means taken over the intersection."""
+    ldm = np.maximum(ld, 1.0)
+    oc = 1.0 / ldm
+    keep_cov = side_a.keep & side_b.keep
+    zz = np.where(keep_cov, side_a.z * side_b.z, 0.0)
+    tot_agg_a = _aggregate_h2(side_a.chi, ld, side_a.n, keep_cov, m)
+    tot_agg_b = _aggregate_h2(side_b.chi, ld, side_b.n, keep_cov, m)
+    sqrt_het_a = _sqrt_het(tot_agg_a, ldm, side_a.n, m)
+    sqrt_het_b = _sqrt_het(tot_agg_b, ldm, side_b.n, m)
+    w_cov = oc[:, None] * (sqrt_het_a + sqrt_het_b) ** 2 * keep_cov
+    fit = _blocked_wls(w=w_cov, y=zz, ld=ld, n_blocks=n_blocks)
+    cnt = keep_cov.sum(0).astype(float)
+    n_bar_cov = np.sqrt(
+        _column_mean_over_keep(side_a.n, keep_cov, cnt)
+        * _column_mean_over_keep(side_b.n, keep_cov, cnt)
+    )
+    return _BatchedCov(
+        gcov=fit.slope / n_bar_cov * m,
+        gcov_delete=fit.slope_delete / n_bar_cov[None, :] * m,
+        intercept=fit.intercept,
+        intercept_delete=fit.intercept_delete,
+        n_snps=cnt.astype(np.int64),
+    )
+
+
+@frozen(slots=True)
+class _RgEstimate:
+    """rg, its jackknife SE, z = rg / rg_se and two-sided normal p, all (K,)."""
+
+    rg: np.ndarray
+    rg_se: np.ndarray
+    rg_z: np.ndarray
+    rg_p: np.ndarray
+
+
+def _rg_with_jackknife(
+    *,
+    gcov: np.ndarray,
+    gcov_delete: np.ndarray,
+    h2_a: np.ndarray,
+    h2_a_delete: np.ndarray,
+    h2_b: np.ndarray,
+    h2_b_delete: np.ndarray,
+) -> _RgEstimate:
+    """rg = gcov / sqrt(h2_a * h2_b) with a delete-block jackknife SE on the ratio. The (K,)
+    point values broadcast against the (n_blocks, K) deletes. NaN where either h2 <= 0."""
+    invalid = (h2_a <= 0.0) | (h2_b <= 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rg = np.where(invalid, np.nan, gcov / np.sqrt(h2_a * h2_b))
+        rg_delete = gcov_delete / np.sqrt(h2_a_delete * h2_b_delete)
+        rg_se = np.where(invalid, np.nan, _delete_jackknife_se(rg_delete))
+        rg_z = rg / rg_se
+    return _RgEstimate(rg=rg, rg_se=rg_se, rg_z=rg_z, rg_p=2.0 * norm.sf(np.abs(rg_z)))
 
 
 @frozen(slots=True)
