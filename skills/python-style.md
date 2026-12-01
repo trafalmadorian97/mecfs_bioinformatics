@@ -23,6 +23,9 @@ mistakes, and make call sites self-documenting.
 - **For an interface, prefer an `ABC` over a `Protocol`.** Implementations subclass it explicitly,
   so an IDE's go-to-base finds the interface. Use a `Protocol` only for what an ABC cannot do, such
   as describing a third-party class you cannot subclass.
+- **Make non-leaf classes abstract** (Scott Meyers' rule). Never subclass a concrete class. To
+  reuse a concrete class, wrap it (composition), or pull the shared part into an abstract base
+  that both classes subclass.
 - **Narrow with `assert isinstance(x, T)`, not `typing.cast`.** The assert fails loudly when the
   assumption is wrong; `cast` silently lies. Reserve `cast` for a third-party value whose
   annotation is wrong, with a comment saying so.
