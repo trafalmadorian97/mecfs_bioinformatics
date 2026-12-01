@@ -5,7 +5,7 @@ tags:
 # LDSC
 
 
-I applied [Linkage Disequilibrium Score Regression](../../../Bioinformatics_Concepts/LDSC.md) (LDSC)[@bulik2015ld] to summary statistics of SOMAScan[@kraemer2024crossing] proteomic GWAS from the deCODE proteomics study[@eldjarn2023large].
+I applied [Linkage Disequilibrium Score Regression](../../../Bioinformatics_Concepts/LDSC.md) (LDSC)[@bulik2015ld] to summary statistics of SOMAScan[@kraemer2024crossing] proteomic GWAS from the [deCODE](../../../Data_Sources/deCODE.md)  proteomics study[@eldjarn2023large].
 
 My aim was to look for evidence of stratification and to estimate [heritability](../../../Bioinformatics_Concepts/Heritability.md). The same caveats mentioned when I [ran LDSC on the PPP proteomic GWAS](../UKBB_PPP/PPP_LDSC.md) apply here.
 
