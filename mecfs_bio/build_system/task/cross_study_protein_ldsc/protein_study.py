@@ -24,9 +24,9 @@ class AssayBatch:
     """
     K assays read at S index rows.
 
-    z: (S, K) float signed z-score BETA/SE, oriented to the study's own index effect allele, NaN
-        where the assay lacks the variant.
-    n: (S, K) float sample size; may be a read-only broadcast view.
+    z: (S, K) float. Signed z-score BETA/SE, oriented to the study's own index effect allele,
+        NaN where the assay lacks the variant.
+    n: (S, K) float. Sample size; may be a read-only broadcast view.
     """
 
     z: np.ndarray
@@ -72,8 +72,10 @@ class ProteinStudy(ABC):
         self, assay_ids: Sequence[str], row_pos: np.ndarray, fetch: Fetch
     ) -> AssayBatch:
         """
-        Read the given assays at the index rows row_pos ((S,) int), in assay_ids order.
-        Fails with an AssertionError naming any unknown assay id.
+        Read the given assays at the index rows, in assay_ids order. Fails with an
+        AssertionError naming any unknown assay id.
+
+        row_pos: (S,) int. Rows of the study's variant index to read.
         """
 
     @abstractmethod
@@ -88,7 +90,10 @@ def assert_known_assays(assay_ids: Sequence[str], known: set[str]) -> None:
 
 
 def broadcast_assay_n(n_per_assay: Sequence[float], n_rows: int) -> np.ndarray:
-    """(K,) per-assay constant N as a read-only (n_rows, K) broadcast view."""
+    """Per-assay constant N as a read-only broadcast view.
+
+    Returns: (n_rows, K) float. Column k is n_per_assay[k] on every row.
+    """
     return np.broadcast_to(
         np.asarray(n_per_assay, dtype=float), (n_rows, len(n_per_assay))
     )

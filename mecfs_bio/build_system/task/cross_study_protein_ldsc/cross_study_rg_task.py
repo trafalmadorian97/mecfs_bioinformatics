@@ -310,7 +310,11 @@ def _cis_exclude(
     reference: ProteinLdscContext,
     window_bp: int,
 ) -> np.ndarray:
-    """(S, K) True where the SNP is within window_bp of either side's gene for pair k."""
+    """Cis-exclusion mask over the reference variants (S) for the pairs (K).
+
+    Returns: (S, K) bool. True where the SNP is within window_bp of either side's gene for
+        pair k.
+    """
     exclude = np.zeros((reference.n_snps, len(pairs)), dtype=bool)
     for k, pair in enumerate(pairs):
         for w in windows[pair]:

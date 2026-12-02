@@ -34,6 +34,9 @@ the h2/gcov slopes all get delete-block jackknife standard errors.
 paired_rg is the symmetric variant for comparing two studies: column j of study a is paired with
 column j of study b, so both sides are (S, K) and both heritabilities are per column. Each side's
 h2 goes through the same _batched_side_h2 as the protein side of batched_rg.
+
+Dimensions: S = SNPs in the shared set, K = columns (proteins, or assay pairs for paired_rg),
+B = jackknife blocks (n_blocks).
 """
 
 from __future__ import annotations
@@ -218,8 +221,6 @@ class _BatchedSideH2:
     """One side's per-column LDSC heritability over the shared SNP set, plus the arrays the
     covariance step reuses.
 
-    Dimensions: S = SNPs in the shared set, K = columns (assays), B = jackknife blocks.
-
     z: (S, K) float. Signed z-score, zeroed off the finite set.
     chi: (S, K) float. Chi-square statistic, z^2.
     n: (S, K) float. Per-SNP sample size, zeroed off the finite set when it has non-finite
@@ -280,9 +281,12 @@ def _batched_side_h2(
 ) -> _BatchedSideH2:
     """Per-column LDSC heritability for K columns sharing the SNP set.
 
-    z: (S, K) signed z-score, NaN where absent. n: (S, K) per-SNP sample size (may be a
-    broadcast view; NaN allowed where z is NaN); each column's chi-square filter uses that
-    column's max N. exclude: optional (S, K) boolean; True drops that variant for that column.
+    z: (S, K) float. Signed z-score, NaN where absent.
+    n: (S, K) float. Per-SNP sample size, possibly a broadcast view; NaN allowed where z is NaN.
+        Each column's chi-square filter uses that column's max N.
+    ld: (S,) float. LD score, genome-sorted for contiguous jackknife blocks.
+    exclude: (S, K) bool, optional. True drops that variant for that column.
+
     The weight is omega = het * oc (the univariate PRODUCT), with het from the column's own
     kept-set aggregate h2.
     """
@@ -549,11 +553,31 @@ def batched_rg(
 
 @frozen(slots=True)
 class PairedRgResult:
-    """Per-pair cross-study rg outputs, all length-K arrays in input column order.
+    """Per-pair cross-study rg outputs, in input column order.
 
     Column j pairs column j of study a with column j of study b. Each side's h2 is estimated on
-    its own kept set and gcov on the pair's intersection (n_snps_cov SNPs). rg and rg_se are NaN
-    where either h2 <= 0, but every h2 and h2_se is still reported.
+    its own kept set and gcov on the pair's intersection. rg and rg_se are NaN where either
+    h2 <= 0, but every h2 and h2_se is still reported.
+
+    rg: (K,) float. Genetic correlation gcov / sqrt(h2_a * h2_b).
+    rg_se: (K,) float. Delete-block jackknife standard error of rg.
+    rg_z: (K,) float. rg / rg_se.
+    rg_p: (K,) float. Two-sided normal p-value of rg_z.
+    gcov: (K,) float. Genetic covariance.
+    gcov_se: (K,) float. Delete-block jackknife standard error of gcov.
+    gcov_intercept: (K,) float. Cross-trait LDSC intercept.
+    gcov_intercept_se: (K,) float. Delete-block jackknife standard error of gcov_intercept.
+    h2_a: (K,) float. Study a SNP heritability.
+    h2_a_se: (K,) float. Delete-block jackknife standard error of h2_a.
+    h2_a_intercept: (K,) float. Study a LDSC intercept.
+    n_bar_a: (K,) float. Study a mean sample size over its kept SNPs.
+    n_snps_a: (K,) int. Study a kept SNP count.
+    h2_b: (K,) float. Study b SNP heritability.
+    h2_b_se: (K,) float. Delete-block jackknife standard error of h2_b.
+    h2_b_intercept: (K,) float. Study b LDSC intercept.
+    n_bar_b: (K,) float. Study b mean sample size over its kept SNPs.
+    n_snps_b: (K,) int. Study b kept SNP count.
+    n_snps_cov: (K,) int. SNPs kept on both sides, over which gcov is estimated.
     """
 
     rg: np.ndarray
@@ -605,10 +629,15 @@ def paired_rg(
     rg_j = gcov_j / sqrt(h2_a_j * h2_b_j), with gcov the cross-trait LDSC slope (free intercept)
     and the rg SE a delete-block jackknife on the ratio, as in batched_rg.
 
-    z_a, z_b: (S, K) signed z-scores, both oriented to the same effect allele, NaN where absent.
-    n_a, n_b: (S, K) per-SNP sample sizes; broadcast views are fine. ld: (S,) LD score,
-    genome-sorted for contiguous jackknife blocks. m: total reference-SNP count. exclude:
-    optional (S, K) boolean; True drops that variant from BOTH sides of that pair.
+    z_a: (S, K) float. Study a signed z-score, NaN where absent.
+    n_a: (S, K) float. Study a per-SNP sample size; a broadcast view is fine.
+    z_b: (S, K) float. Study b signed z-score, oriented to the same effect allele as z_a, NaN
+        where absent.
+    n_b: (S, K) float. Study b per-SNP sample size; a broadcast view is fine.
+    ld: (S,) float. LD score, genome-sorted for contiguous jackknife blocks.
+    exclude: (S, K) bool, optional. True drops that variant from BOTH sides of that pair.
+
+    m is the total reference-SNP count.
     """
     assert z_a.shape == z_b.shape, f"z_a shape {z_a.shape} != z_b shape {z_b.shape}"
     assert z_a.ndim == 2 and z_a.shape[0] == ld.shape[0], (
@@ -654,8 +683,14 @@ def paired_rg(
 
 @frozen(slots=True)
 class _BatchedCov:
-    """Cross-trait LDSC covariance per column pair: gcov, intercept and n_snps are (K,);
-    gcov_delete and intercept_delete are the (n_blocks, K) leave-one-block-out values."""
+    """Cross-trait LDSC covariance per column pair.
+
+    gcov: (K,) float. Genetic covariance.
+    gcov_delete: (B, K) float. Leave-one-block-out gcov.
+    intercept: (K,) float. Cross-trait LDSC intercept.
+    intercept_delete: (B, K) float. Leave-one-block-out intercept.
+    n_snps: (K,) int. SNPs kept on both sides.
+    """
 
     gcov: np.ndarray
     gcov_delete: np.ndarray
@@ -674,7 +709,12 @@ def _batched_cov(
 ) -> _BatchedCov:
     """Covariance on the pair intersection, with weight omega_cov = oc * (sqrt(het_a) +
     sqrt(het_b))^2 and het from intersection aggregate h2, exactly as in batched_rg.
-    gcov = slope * m / sqrt(mean N_a * mean N_b), the means taken over the intersection."""
+    gcov = slope * m / sqrt(mean N_a * mean N_b), the means taken over the intersection.
+
+    ld: (S,) float. LD score, genome-sorted for contiguous jackknife blocks.
+
+    side_a and side_b carry the per-SNP arrays; see _BatchedSideH2.
+    """
     ldm = np.maximum(ld, 1.0)
     oc = 1.0 / ldm
     keep_cov = side_a.keep & side_b.keep
@@ -701,7 +741,13 @@ def _batched_cov(
 
 @frozen(slots=True)
 class _RgEstimate:
-    """rg, its jackknife SE, z = rg / rg_se and two-sided normal p, all (K,)."""
+    """Genetic correlation with its jackknife inference.
+
+    rg: (K,) float. Genetic correlation.
+    rg_se: (K,) float. Delete-block jackknife standard error of rg.
+    rg_z: (K,) float. rg / rg_se.
+    rg_p: (K,) float. Two-sided normal p-value of rg_z.
+    """
 
     rg: np.ndarray
     rg_se: np.ndarray
@@ -718,8 +764,16 @@ def _rg_with_jackknife(
     h2_b: np.ndarray,
     h2_b_delete: np.ndarray,
 ) -> _RgEstimate:
-    """rg = gcov / sqrt(h2_a * h2_b) with a delete-block jackknife SE on the ratio. The (K,)
-    point values broadcast against the (n_blocks, K) deletes. NaN where either h2 <= 0."""
+    """rg = gcov / sqrt(h2_a * h2_b) with a delete-block jackknife SE on the ratio. NaN where
+    either h2 <= 0.
+
+    gcov: (K,) float. Genetic covariance.
+    gcov_delete: (B, K) float. Leave-one-block-out gcov.
+    h2_a: (K,) float. Study a SNP heritability.
+    h2_a_delete: (B, K) float. Leave-one-block-out h2_a.
+    h2_b: (K,) float. Study b SNP heritability.
+    h2_b_delete: (B, K) float. Leave-one-block-out h2_b.
+    """
     invalid = (h2_a <= 0.0) | (h2_b <= 0.0)
     with np.errstate(invalid="ignore", divide="ignore"):
         rg = np.where(invalid, np.nan, gcov / np.sqrt(h2_a * h2_b))

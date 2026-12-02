@@ -447,8 +447,12 @@ def _process_batch(
 def read_ppp_protein_z(
     protein_task: BuildSlimProteinParquetTask, row_pos: np.ndarray, fetch: Fetch
 ) -> np.ndarray:
-    """Signed protein z-score (BETA/SE, index-effect-allele oriented) at the given index rows.
-    row_pos: (S,) int positions into the protein's slim file (its index row order)."""
+    """Signed protein z-score at the given index rows.
+
+    row_pos: (S,) int. Positions into the protein's slim file (its index row order).
+
+    Returns: (S,) float. BETA/SE, index effect allele oriented.
+    """
     frame = (
         scan_dataframe_asset(
             fetch(protein_task.asset_id),

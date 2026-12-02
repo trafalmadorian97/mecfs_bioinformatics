@@ -41,8 +41,8 @@ _B_SUFFIX = "_b"
 class CrossStudyLdscContext:
     """
     reference: study A's regression context (S variants, genome-sorted).
-    b_row_pos: (S,) int64 row of each reference variant in study B's index, -1 where B lacks it.
-    b_sign: (S,) float, +1 where B's effect allele is A's, -1 where swapped, NaN where absent.
+    b_row_pos: (S,) int64. Row of each reference variant in study B's index, -1 where B lacks it.
+    b_sign: (S,) float. +1 where B's effect allele is A's, -1 where swapped, NaN where absent.
     """
 
     reference: ProteinLdscContext
@@ -63,8 +63,11 @@ class CrossStudyLdscContext:
 
     @property
     def b_read_rows(self) -> np.ndarray:
-        """(S,) rows of B's index to read: b_row_pos, with 0 standing in where absent (those
-        rows are masked by orient_b)."""
+        """Rows of B's index to read.
+
+        Returns: (S,) int64. b_row_pos, with 0 standing in where absent (those rows are masked
+            by orient_b).
+        """
         return np.where(self.b_row_pos >= 0, self.b_row_pos, 0)
 
 

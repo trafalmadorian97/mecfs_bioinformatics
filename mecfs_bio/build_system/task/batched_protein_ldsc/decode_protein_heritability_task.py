@@ -94,8 +94,11 @@ class DecodeProteinN:
 
 @frozen(slots=True)
 class DecodeProteinStats:
-    """z: (S,) signed z-score BETA/SE at the requested rows (index effect allele oriented, NaN
-    where the protein lacks the variant); n: the spread of the protein's N over those rows."""
+    """
+    z: (S,) float. Signed z-score BETA/SE at the requested rows, index effect allele oriented,
+        NaN where the protein lacks the variant.
+    n: the spread of the protein's N over those rows.
+    """
 
     z: np.ndarray
     n: DecodeProteinN
@@ -197,7 +200,9 @@ def read_decode_protein_stats(
     task: BuildDecodeSomascanProteinTask, row_pos: np.ndarray, fetch: Fetch
 ) -> DecodeProteinStats:
     """The protein's z-score at the given index rows and the spread of its N there.
-    row_pos: (S,) int positions into the protein's slim file (its index row order)."""
+
+    row_pos: (S,) int. Positions into the protein's slim file (its index row order).
+    """
     frame = (
         scan_directory_member(fetch(task.asset_id), DECODE_SLIM_MEMBER)
         .select(GWASLAB_BETA_COL, GWASLAB_SE_COL, GWASLAB_SAMPLE_SIZE_COLUMN)
