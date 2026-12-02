@@ -52,6 +52,8 @@ mistakes, and make call sites self-documenting.
   cannot catch two transposed `str` or `Path` arguments.
 - **Prefer module-level free functions to helper methods.** A free function takes only what it
   uses, so its signature shows its real dependencies; a method silently receives all of `self`.
+  Passing the whole object to a free function (`_helper(task=self)`) defeats the point: pass the
+  attributes it reads, or leave it a method if it really needs the whole object.
 - **Inject dependencies instead of hard-wiring them**: make the collaborator (a command runner, a
   downloader, `time.sleep`) a parameter with the production default. This is also how tests
   replace it (see [testing.md](testing.md)).

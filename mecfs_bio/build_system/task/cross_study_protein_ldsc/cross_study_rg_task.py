@@ -160,9 +160,12 @@ class CrossStudyProteinRgTask(GeneratingTask):
             for start in range(0, len(pairs), self.config.batch_size)
             for row in _process_batch(
                 pairs[start : start + self.config.batch_size],
+                study_a=self.study_a,
+                study_b=self.study_b,
                 ctx=ctx,
                 windows=windows,
-                task=self,
+                n_blocks=self.config.n_blocks,
+                cis_window_bp=self.config.cis_window_bp,
                 fetch=fetch,
             )
         ]
@@ -327,17 +330,20 @@ def _cis_exclude(
 def _process_batch(
     pairs: list[_Pair],
     *,
+    study_a: ProteinStudy,
+    study_b: ProteinStudy,
     ctx: CrossStudyLdscContext,
     windows: dict[_Pair, tuple[GenomicInterval, ...]] | None,
-    task: CrossStudyProteinRgTask,
+    n_blocks: int,
+    cis_window_bp: int,
     fetch: Fetch,
 ) -> list[dict]:
-    batch_a = task.study_a.read_assays(
+    batch_a = study_a.read_assays(
         [p.a_assay_id for p in pairs], ctx.reference.row_pos, fetch
     )
     batch_b = orient_b(
         ctx,
-        task.study_b.read_assays([p.b_assay_id for p in pairs], ctx.b_read_rows, fetch),
+        study_b.read_assays([p.b_assay_id for p in pairs], ctx.b_read_rows, fetch),
     )
     res = paired_rg(
         z_a=batch_a.z,
@@ -346,15 +352,13 @@ def _process_batch(
         n_b=batch_b.n,
         ld=ctx.reference.ld,
         m=ctx.reference.m,
-        n_blocks=task.config.n_blocks,
+        n_blocks=n_blocks,
         exclude=None
         if windows is None
-        else _cis_exclude(pairs, windows, ctx.reference, task.config.cis_window_bp),
+        else _cis_exclude(pairs, windows, ctx.reference, cis_window_bp),
     )
     return [
-        _make_row(
-            pair, res, k, name_a=task.study_a.study_name, name_b=task.study_b.study_name
-        )
+        _make_row(pair, res, k, name_a=study_a.study_name, name_b=study_b.study_name)
         for k, pair in enumerate(pairs)
     ]
 
