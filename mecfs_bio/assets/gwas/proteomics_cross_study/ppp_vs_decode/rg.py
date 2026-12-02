@@ -4,7 +4,7 @@ LDSC on the PPP HapMap3 regression SNP set), for all variants and cis-excluded.
 
 The raw tables hold every pair. The well-estimated views keep pairs with h2 z >= 4 in both
 studies and add the pair covariates (Olink-SomaScan correlation, confidence tier, representative
-flag, UniProt agreement).
+flag, UniProt agreement). The histograms show the rg distribution of the well-estimated views.
 """
 
 from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.assay_pairs import (
@@ -31,11 +31,16 @@ from mecfs_bio.build_system.task.cross_study_protein_ldsc.h2_comparison import (
 from mecfs_bio.build_system.task.cross_study_protein_ldsc.pipe_factories import (
     filter_both_studies_h2_z_pipe,
 )
+from mecfs_bio.build_system.task.dataframe_histogram_task import (
+    DataFrameHistogramTask,
+    HistogramConfig,
+)
 from mecfs_bio.build_system.task.dataframe_output import ParquetOutFormat
 from mecfs_bio.build_system.task.join_dataframes_task import JoinDataFramesTask
 from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.constants.cross_study_protein_constants import (
     PAIR_IS_REPRESENTATIVE_COL,
+    RG_COL,
 )
 from mecfs_bio.constants.protein_ldsc_constants import (
     PROTEIN_VARIANT_SET_ALL,
@@ -85,6 +90,21 @@ def _well_estimated(
     )
 
 
+def _rg_histogram(
+    asset_id: str, well_estimated_task: JoinDataFramesTask, variant_set_label: str
+) -> DataFrameHistogramTask:
+    return DataFrameHistogramTask.create(
+        asset_id,
+        source_task=well_estimated_task,
+        config=HistogramConfig(
+            column=RG_COL,
+            x_label="Genetic correlation (rg), UKB-PPP Olink vs deCODE SomaScan",
+            title=f"Cross-platform protein rg, {variant_set_label} (h² z ≥ 4 in both)",
+            reference_lines=(0.0, 1.0),
+        ),
+    )
+
+
 PPP_DECODE_RG_ALL_VARIANTS = _rg_task(
     "ppp_decode_rg_all_variants", PROTEIN_VARIANT_SET_ALL
 )
@@ -96,4 +116,14 @@ PPP_DECODE_RG_ALL_VARIANTS_WELL_ESTIMATED = _well_estimated(
 )
 PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED = _well_estimated(
     "ppp_decode_rg_cis_excluded_well_estimated", PPP_DECODE_RG_CIS_EXCLUDED
+)
+PPP_DECODE_RG_ALL_VARIANTS_HISTOGRAM = _rg_histogram(
+    "ppp_decode_rg_all_variants_histogram",
+    PPP_DECODE_RG_ALL_VARIANTS_WELL_ESTIMATED,
+    "all variants",
+)
+PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM = _rg_histogram(
+    "ppp_decode_rg_cis_excluded_histogram",
+    PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED,
+    "cis variants excluded",
 )
