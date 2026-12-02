@@ -698,6 +698,27 @@ class _BatchedCov:
     intercept_delete: np.ndarray
     n_snps: np.ndarray
 
+    def __attrs_post_init__(self) -> None:
+        assert self.gcov.ndim == 1, (
+            f"gcov must be 1-D (K,), got shape {self.gcov.shape}"
+        )
+        (k,) = self.gcov.shape
+        assert self.gcov_delete.ndim == 2, (
+            f"gcov_delete must be 2-D (B, K), got shape {self.gcov_delete.shape}"
+        )
+        n_blocks = self.gcov_delete.shape[0]
+        for name, arr, shape, kind in (
+            ("gcov", self.gcov, (k,), "f"),
+            ("gcov_delete", self.gcov_delete, (n_blocks, k), "f"),
+            ("intercept", self.intercept, (k,), "f"),
+            ("intercept_delete", self.intercept_delete, (n_blocks, k), "f"),
+            ("n_snps", self.n_snps, (k,), "i"),
+        ):
+            assert arr.shape == shape, f"{name} has shape {arr.shape}, expected {shape}"
+            assert arr.dtype.kind == kind, (
+                f"{name} must be {kind!r}-kind, got dtype {arr.dtype}"
+            )
+
 
 def _batched_cov(
     *,
@@ -753,6 +774,18 @@ class _RgEstimate:
     rg_se: np.ndarray
     rg_z: np.ndarray
     rg_p: np.ndarray
+
+    def __attrs_post_init__(self) -> None:
+        assert self.rg.ndim == 1, f"rg must be 1-D (K,), got shape {self.rg.shape}"
+        (k,) = self.rg.shape
+        for name, arr in (
+            ("rg", self.rg),
+            ("rg_se", self.rg_se),
+            ("rg_z", self.rg_z),
+            ("rg_p", self.rg_p),
+        ):
+            assert arr.shape == (k,), f"{name} has shape {arr.shape}, expected {(k,)}"
+            assert arr.dtype.kind == "f", f"{name} must be float, got dtype {arr.dtype}"
 
 
 def _rg_with_jackknife(

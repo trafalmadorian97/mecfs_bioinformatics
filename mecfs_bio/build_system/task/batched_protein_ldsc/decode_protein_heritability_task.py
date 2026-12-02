@@ -103,6 +103,10 @@ class DecodeProteinStats:
     z: np.ndarray
     n: DecodeProteinN
 
+    def __attrs_post_init__(self) -> None:
+        assert self.z.ndim == 1, f"z must be 1-D (S,), got shape {self.z.shape}"
+        assert self.z.dtype.kind == "f", f"z must be float, got dtype {self.z.dtype}"
+
 
 @frozen(slots=True)
 class DecodeProteinHeritabilityTask(GeneratingTask):
