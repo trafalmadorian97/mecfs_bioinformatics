@@ -47,6 +47,9 @@ from mecfs_bio.build_system.task.batched_protein_ldsc.heritability_common import
     build_context,
     read_table,
 )
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_rg_task import (
+    read_ppp_sample_sizes,
+)
 from mecfs_bio.build_system.task.batched_protein_ldsc.protein_ldsc_context import (
     ProteinLdscContext,
 )
@@ -68,8 +71,6 @@ from mecfs_bio.constants.ppp_database_constants import (
     SynID,
 )
 from mecfs_bio.constants.protein_ldsc_constants import (
-    PPP_N_SAMPLE_SIZE_COL,
-    PPP_N_SYNID_COL,
     PROTEIN_H2_GENE_COL,
     PROTEIN_H2_H2_COL,
     PROTEIN_H2_H2_SE_COL,
@@ -144,7 +145,7 @@ class PppProteinHeritabilityTask(GeneratingTask):
             self.index_task, self.ld_scores_task, self.config, fetch
         )
         sample_sizes = (
-            _read_sample_sizes(self.sample_size_task, fetch)
+            read_ppp_sample_sizes(self.sample_size_task, fetch)
             if self.sample_size_task is not None
             else None
         )
@@ -205,26 +206,6 @@ class PppProteinHeritabilityTask(GeneratingTask):
             gene_coords_task=gene_coords_task,
             config=config,
         )
-
-
-def _read_sample_sizes(
-    sample_size_task: PppProteinSampleSizeTask, fetch: Fetch
-) -> dict[SynID, int]:
-    """Synapse id -> sample size N from the sample-size table. The oid/gene it also carries
-    are ignored here: they come from each protein task's structured identity instead."""
-    table = (
-        scan_dataframe_asset(
-            fetch(sample_size_task.asset_id),
-            meta=sample_size_task.meta,
-            parquet_backend="polars",
-        )
-        .to_native()
-        .collect()
-    )
-    return {
-        row[PPP_N_SYNID_COL]: int(row[PPP_N_SAMPLE_SIZE_COL])
-        for row in table.iter_rows(named=True)
-    }
 
 
 def _process_batch(
