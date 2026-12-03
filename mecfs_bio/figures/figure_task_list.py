@@ -231,6 +231,9 @@ from mecfs_bio.assets.gwas.multisite_pain.johnston_et_al.analysis.mixer.johnston
 from mecfs_bio.assets.gwas.myocardial_infarction.analysis.mi_ppp_rg import (
     MV_MI_PPP_RG_CIS_EXCLUDED,
 )
+from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.rg import (
+    PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
+)
 from mecfs_bio.assets.gwas.rheumtoid_arthritis.decode_seronegative.analysis.ra_seronegative_standard_analysis import (
     SERONEGATIVE_RA_STANDARD_ANALYSIS,
 )
@@ -613,8 +616,11 @@ ALL_FIGURE_TASKS: list[Task] = [
     # portas sleep duration
     PORTAS_SLEEP_DURATION_STANDARD_ANALYSIS.heritability_markdown_task_unwrap,
     PORTAS_SLEEP_DURATION_STANDARD_ANALYSIS.ldsc_diagnostic_plot_task_unwrap,
-    # deCODE somascan proeomics study
+    # deCODE somascan proteomics study
     HAPMAP_3_DECODE_SMP_HERITABILITY_FIGURE_TABLE,
+    # proteomics cross-study comparison
+    PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
+    # PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED ,
     # schematic diagrams for docs
     LD_SAME_BRANCH_CORRELATION_DIAGRAM,
     LIABILITY_THRESHOLD_MODEL_DIAGRAM,
