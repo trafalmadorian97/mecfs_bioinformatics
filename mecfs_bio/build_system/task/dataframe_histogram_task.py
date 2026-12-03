@@ -20,6 +20,7 @@ from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import GeneratingTask, Task
 from mecfs_bio.build_system.task.pipes.data_processing_pipe import DataProcessingPipe
 from mecfs_bio.build_system.task.pipes.identity_pipe import IdentityPipe
+from mecfs_bio.build_system.task.task_util import produces_dataframe
 from mecfs_bio.build_system.wf.base_wf import WF
 from mecfs_bio.util.plotting.save_fig import save_reproducible_svg
 
@@ -90,6 +91,9 @@ class DataFrameHistogramTask(GeneratingTask):
         assert isinstance(source_meta, ResultTableMeta), (
             f"source {source_task.asset_id} must be a ResultTableMeta table, "
             f"got {type(source_meta).__name__}"
+        )
+        assert produces_dataframe(source_task), (
+            f"source {source_task.asset_id} must declare a DataFrameReadSpec"
         )
         return cls(
             meta=GWASPlotFileMeta(
