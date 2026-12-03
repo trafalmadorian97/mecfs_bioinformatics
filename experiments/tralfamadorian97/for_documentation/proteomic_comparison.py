@@ -1,0 +1,20 @@
+from mecfs_bio.analysis.runner.default_runner import DEFAULT_RUNNER
+from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.rg import PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM, \
+    PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED
+from mecfs_bio.figures.key_scripts.regenerate_figures import regenerate_figures
+
+
+def go():
+    # DEFAULT_RUNNER.run(
+    #     [
+    #         PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
+    #         PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED ,
+    #
+    #     ]
+    # )
+    regenerate_figures(
+                [PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM],
+    )
+
+if __name__ == "__main__":
+    go()
