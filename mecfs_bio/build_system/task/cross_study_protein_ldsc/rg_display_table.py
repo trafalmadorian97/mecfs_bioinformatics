@@ -95,6 +95,6 @@ def cross_study_rg_display_table(
             ]
         ),
         out_pipe=CompositePipe(
-            [SelectColPipe(cols_to_select=display_cols), SortPipe(by=assay_cols)]
+            [SelectColPipe(cols_to_select=display_cols), SortPipe(by=[RG_P_COL])]
         ),
     )
