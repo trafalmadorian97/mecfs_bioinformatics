@@ -22,3 +22,13 @@ The histogram below shows the distribution of cross-platform genetic correlation
 {{
 static_img_embed("docs/_figs/ppp_decode_rg_cis_excluded_histogram.svg",width="100%")
 }}
+
+
+The full list of cross-platform genetic correlations among well-estimated proteins is in the table below:
+
+{{
+data_table("docs/_figs/ppp_decode_rg_cis_excluded_display_table.parquet",id="cp-rg")
+}}
+
+
+If the two proteomic studies were measuring exactly the same quantities, we would expect cross-platform genetic correlation of well-measured proteins to tightly cluster around 1. Instead, we observe 
