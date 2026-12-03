@@ -30,6 +30,8 @@ NORMALIZED_H2_FIELDS: tuple[str, ...] = (
 )
 
 PAIR_UNIPROT_COL = "uniprot"
+# HGNC symbols of the genes encoding the pair's UniProt accession.
+PAIR_GENE_SYMBOL_COL = "gene_symbol"
 PAIR_IS_REPRESENTATIVE_COL = "is_representative_pair"
 H2_DIFF_COL = "h2_diff"
 ABS_H2_DIFF_COL = "abs_h2_diff"

@@ -4,7 +4,8 @@ LDSC on the PPP HapMap3 regression SNP set), for all variants and cis-excluded.
 
 The raw tables hold every pair. The well-estimated views keep pairs with h2 z >= 4 in both
 studies and add the pair covariates (Olink-SomaScan correlation, confidence tier, representative
-flag, UniProt agreement). The histograms show the rg distribution of the well-estimated views.
+flag, UniProt agreement). The histograms show the rg distribution of the well-estimated views,
+and the display tables reduce them to the columns shown on the docs site, with gene symbols.
 """
 
 from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.assay_pairs import (
@@ -19,6 +20,7 @@ from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.studies import (
     DECODE_STUDY,
     PPP_STUDY,
 )
+from mecfs_bio.assets.reference_data.hgnc.hgnc_complete_set import HGNC_UNIPROT_GENES
 from mecfs_bio.assets.reference_data.linkage_disequilibrium_score_reference_data.extracted.eur_ld_scores_thousand_genomes_phase_3_v1_consolidated import (
     THOUSAND_GENOME_EUR_LD_REFERENCE_DATA_V1_CONSOLIDATE,
 )
@@ -30,6 +32,9 @@ from mecfs_bio.build_system.task.cross_study_protein_ldsc.h2_comparison import (
 )
 from mecfs_bio.build_system.task.cross_study_protein_ldsc.pipe_factories import (
     filter_both_studies_h2_z_pipe,
+)
+from mecfs_bio.build_system.task.cross_study_protein_ldsc.rg_display_table import (
+    cross_study_rg_display_table,
 )
 from mecfs_bio.build_system.task.dataframe_histogram_task import (
     DataFrameHistogramTask,
@@ -105,6 +110,15 @@ def _rg_histogram(
     )
 
 
+def _rg_display_table(asset_id: str, rg_task: JoinDataFramesTask) -> JoinDataFramesTask:
+    return cross_study_rg_display_table(
+        asset_id,
+        rg_task=rg_task,
+        uniprot_genes_task=HGNC_UNIPROT_GENES,
+        **_NAMES,
+    )
+
+
 PPP_DECODE_RG_ALL_VARIANTS = _rg_task(
     "ppp_decode_rg_all_variants", PROTEIN_VARIANT_SET_ALL
 )
@@ -126,4 +140,12 @@ PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM = _rg_histogram(
     "ppp_decode_rg_cis_excluded_histogram",
     PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED,
     "cis variants excluded",
+)
+PPP_DECODE_RG_ALL_VARIANTS_DISPLAY_TABLE = _rg_display_table(
+    "ppp_decode_rg_all_variants_display_table",
+    PPP_DECODE_RG_ALL_VARIANTS_WELL_ESTIMATED,
+)
+PPP_DECODE_RG_CIS_EXCLUDED_DISPLAY_TABLE = _rg_display_table(
+    "ppp_decode_rg_cis_excluded_display_table",
+    PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED,
 )
