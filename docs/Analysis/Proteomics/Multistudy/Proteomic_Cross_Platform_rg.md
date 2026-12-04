@@ -4,16 +4,16 @@ tags:
 ---
 # Proteomic Cross Platform CT-LDSC
 
-Proteins are the fundamental biological effector molecules.  Comparing a trait GWAS to proteomic GWAS can sometimes shed light on the mechanisms driving the trait. For this reason, proteomic GWAS are extremely valuable.  
+Because proteins are the fundamental biological effector molecules, comparing a trait GWAS to proteomic GWAS can shed light on the mechanisms driving the trait. 
 
-In this repo we currently have tasks to download and analyze two sets of proteomic GWAS:
+This repo contains tasks to analyze trait GWAS via two distinct proteomic GWAS panels:
 
-- [The UK Biobank](../../../Data_Sources/UKBB.md) [Pharma Proteomics Project](../../../Data_Sources/UKBB_PPP.md), whose measurements are derived from the OLink dual-antibody assay.
-- The [deCODE](../../../Data_Sources/deCODE.md) proteomics study, whose measurements are derived from the SomaScan modified aptamer assay.
+- [The UK Biobank](../../../Data_Sources/UKBB.md) [Pharma Proteomics Project](../../../Data_Sources/UKBB_PPP.md)[@sun2023plasma], which uses the Olink[@wik2021proximity] dual-antibody assay.
+- The [deCODE](../../../Data_Sources/deCODE.md)[@eldjarn2023large] proteomics study, which uses the SomaScan[@kraemer2024crossing] modified aptamer assay.
 
-These two studies measure many of the same proteins, so it is of interest to understand how they relate to one another.  Note that both the OLink and SomaScan assays are affinity-based: they rely on antibodies or aptamers bindings to specific amino acid sequences in their target proteins. If two assays of the same protein have different target amino acid sequences, they may produce different results, due to being differentially sensitive to alternative forms of the target protein (alternative proteoforms).  This phenomenon is known as an epitope effect.
+These two panels measure many of the same proteins, so it is of interest to understand how they relate.  Note that both the Olink and SomaScan assays are affinity-based: they rely on antibodies or aptamers binding to specific amino acid sequences in their target proteins. If two assays of the same protein have different target amino acid sequences, they may produce different results, due to being differentially sensitive to alternative variations of the target protein (called alternative proteoforms).  This phenomenon is known as an epitope effect.
 
-To better understand the consistency or lack thereof between the two sets of proteomic GWAS, for proteins  common to the two studies I used [CT-LDSC](../../../Bioinformatics_Concepts/Cross_Trait_LDSC.md) to estimate genetic correlation between the SomaScan GWAS and the OLink GWAS. I focused on proteins with significant heritability as estimated by [LDSC](../../../Bioinformatics_Concepts/LDSC.md) in both studies (call these 'well-estimated'), as such proteins are more likely to have reliably estimated genetic correlation.
+To better understand the consistency or lack thereof between the two panels, I used [CT-LDSC](../../../Bioinformatics_Concepts/Cross_Trait_LDSC.md) to estimate genetic correlation between the SomaScan GWAS and the Olink GWAS. I focused on proteins measured in both panels with significant heritability in both panels as estimated by [LDSC](../../../Bioinformatics_Concepts/LDSC.md) in both studies (call these 'well-estimated'). Such proteins are more likely to have reliably estimated genetic correlation.
 
 
 The histogram below shows the distribution of cross-platform genetic correlations for proteins common to the SomaScan and Olink proteomics GWAS.
@@ -31,4 +31,6 @@ data_table("docs/_figs/ppp_decode_rg_cis_excluded_display_table.parquet",id="cp-
 }}
 
 
-If the two proteomic studies were measuring exactly the same quantities, we would expect cross-platform genetic correlation of well-measured proteins to tightly cluster around 1. Instead, we observe 
+If the two proteomic platforms were measuring exactly the same quantities, we would expect cross-platform genetic correlation of well-measured proteins to tightly cluster around 1. Instead, we observe a median genetic correlation close to 0.7. For a few proteins, the cross-platform genetic correlation is close to zero or even negative.
+
+The likeliest explanation is the kind of epitope effects mentioned above: the SomaScan aptamer and Olink antibodies may be measuring different proteoforms.  It is also possible that some part of the discrepancy is due to population-level differences between the genetics of British and Icelandic individuals.
