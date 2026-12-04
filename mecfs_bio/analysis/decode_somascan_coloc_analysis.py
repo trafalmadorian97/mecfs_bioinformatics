@@ -15,7 +15,7 @@ def run_decode_me_exploratory() -> None:
     DEFAULT_RUNNER.run(
         [
             *DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5.terminal_tasks(),
-            DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5_PLEIOTROPY,
+            # DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5_PLEIOTROPY,
         ],
         incremental_save=True,
         must_rebuild_transitive=[],
