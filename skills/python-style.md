@@ -23,6 +23,9 @@ mistakes, and make call sites self-documenting.
 - **For an interface, prefer an `ABC` over a `Protocol`.** Implementations subclass it explicitly,
   so an IDE's go-to-base finds the interface. Use a `Protocol` only for what an ABC cannot do, such
   as describing a third-party class you cannot subclass.
+- **Make non-leaf classes abstract** (Scott Meyers' rule). Never subclass a concrete class. To
+  reuse a concrete class, wrap it (composition), or pull the shared part into an abstract base
+  that both classes subclass.
 - **Narrow with `assert isinstance(x, T)`, not `typing.cast`.** The assert fails loudly when the
   assumption is wrong; `cast` silently lies. Reserve `cast` for a third-party value whose
   annotation is wrong, with a comment saying so.
@@ -34,9 +37,11 @@ mistakes, and make call sites self-documenting.
 - **Make invalid states unrepresentable.** If an attrs field is meaningful only in some
   configurations, type it as optional (`str | None`) and assert the cross-field rule in
   `__attrs_post_init__`.
-- **Assert numpy invariants in `__attrs_post_init__`** for attrs classes holding arrays (`ndim`,
-  shared length, `dtype.kind`), including private helper classes. A shape comment is not enforced;
-  an assert is.
+- **Assert numpy invariants in `__attrs_post_init__`** for attrs classes holding arrays,
+  including private helper classes. Read the named dimensions (e.g. S, K, B) off one or two anchor
+  arrays, then assert every array's full shape tuple against them (this checks `ndim` and
+  cross-array consistency together) and its `dtype.kind`. A shape comment is not enforced; an
+  assert is.
 
 ## Functions
 
@@ -47,6 +52,8 @@ mistakes, and make call sites self-documenting.
   cannot catch two transposed `str` or `Path` arguments.
 - **Prefer module-level free functions to helper methods.** A free function takes only what it
   uses, so its signature shows its real dependencies; a method silently receives all of `self`.
+  Passing the whole object to a free function (`_helper(task=self)`) defeats the point: pass the
+  attributes it reads, or leave it a method if it really needs the whole object.
 - **Inject dependencies instead of hard-wiring them**: make the collaborator (a command runner, a
   downloader, `time.sleep`) a parameter with the production default. This is also how tests
   replace it (see [testing.md](testing.md)).
@@ -63,6 +70,8 @@ mistakes, and make call sites self-documenting.
   shape such as `(S, q)` is defined in a nearby docstring (a module-level dimension glossary works
   well). Define acronyms and terse library names in every file that uses them. For code that
   assembles linear-algebra objects, write out the equations and map each parameter to its term.
+- **Document array-holding classes one row per array**: `name: (shape) dtype. Meaning.`, after
+  a line defining the dimension letters.
 
 ## Dataframes
 

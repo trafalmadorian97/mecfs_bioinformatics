@@ -33,7 +33,7 @@ from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import GeneratingTask, Task
 from mecfs_bio.build_system.wf.base_wf import WF
-from mecfs_bio.constants.ppp_ldsc_constants import (
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_N_GENE_COL,
     PPP_N_OID_COL,
     PPP_N_SAMPLE_SIZE_COL,

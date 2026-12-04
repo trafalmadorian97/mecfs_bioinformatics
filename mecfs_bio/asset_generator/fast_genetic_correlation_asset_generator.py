@@ -17,6 +17,9 @@ from mecfs_bio.assets.reference_data.linkage_disequilibrium_score_reference_data
     HAPMAP3_EUR_LDSC_VARIANT_INDEX,
 )
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.batched_ldsc_h2 import (
+    DEFAULT_N_BLOCKS,
+)
 from mecfs_bio.build_system.task.convert_dataframe_to_markdown_task import (
     ConvertDataFrameToMarkdownTask,
 )
@@ -46,7 +49,6 @@ from mecfs_bio.build_system.task.pipes.cast_pipe import CastPipe
 from mecfs_bio.build_system.task.pipes.composite_pipe import CompositePipe
 from mecfs_bio.build_system.task.pipes.drop_col_pipe import DropColPipe
 from mecfs_bio.build_system.task.pipes.format_numbers_pipe import FormatFloatNumbersPipe
-from mecfs_bio.build_system.task.ppp_ldsc.batched_ldsc_h2 import DEFAULT_N_BLOCKS
 from mecfs_bio.constants.fast_ct_ldsc_constants import (
     FAST_CT_LDSC_GCOV_COL,
     FAST_CT_LDSC_GCOV_INT_COL,

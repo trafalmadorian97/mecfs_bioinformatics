@@ -10,11 +10,11 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
     DataFrameReadSpec,
 )
 from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
-from mecfs_bio.build_system.task.fake_task import FakeTask
-from mecfs_bio.build_system.task.ppp_ldsc.gene_coords import (
+from mecfs_bio.build_system.task.batched_protein_ldsc.gene_coords import (
     ST3_OLINK_ID_COL,
     ST3_UNIPROT_COL,
 )
+from mecfs_bio.build_system.task.fake_task import FakeTask
 from mecfs_bio.build_system.task.protein_coloc.coloc_protein_info_task import (
     ENSEMBL_ID_COL,
     EVIDENCE_COL,

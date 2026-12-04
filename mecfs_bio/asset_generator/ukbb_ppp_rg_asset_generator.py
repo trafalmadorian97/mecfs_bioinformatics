@@ -19,6 +19,10 @@ from mecfs_bio.assets.reference_data.pqtls.processed.sun_et_al_2023_st3_extracte
     SUN_ET_AL_2023_ST3_EXTRACTED,
 )
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.batched_protein_ldsc.ppp_protein_rg_task import (
+    PppProteinCrossTraitRgTask,
+    PppRgConfig,
+)
 from mecfs_bio.build_system.task.dataframe_output import (
     ParquetOutFormat,
     ParquetWriteOptions,
@@ -41,11 +45,7 @@ from mecfs_bio.build_system.task.pipes.identity_pipe import IdentityPipe
 from mecfs_bio.build_system.task.pipes.multiple_testing_pipe import MultipleTestingPipe
 from mecfs_bio.build_system.task.pipes.rename_col_pipe import RenameColPipe
 from mecfs_bio.build_system.task.pipes.replace_pipe import ReplaceStrictPipe
-from mecfs_bio.build_system.task.ppp_ldsc.ppp_protein_rg_task import (
-    PppProteinCrossTraitRgTask,
-    PppRgConfig,
-)
-from mecfs_bio.constants.ppp_ldsc_constants import (
+from mecfs_bio.constants.protein_ldsc_constants import (
     PPP_RG_DISPLAY_GCOV_INTERCEPT_COL,
     PPP_RG_DISPLAY_H2_PROTEIN_COL,
     PPP_RG_GCOV_INTERCEPT_COL,
@@ -57,7 +57,7 @@ from mecfs_bio.constants.ppp_ldsc_constants import (
     PPP_RG_SIGNIFICANT_BH_COL,
     PPP_RG_SIGNIFICANT_BONFERRONI_COL,
     PPP_RG_VARIANT_SET_COL,
-    PPP_VARIANT_SET_CIS_EXCLUDED,
+    PROTEIN_VARIANT_SET_CIS_EXCLUDED,
 )
 
 
@@ -106,7 +106,7 @@ def generate_ppp_rg_assets(
         # Gene coordinates are only consulted to build cis windows.
         gene_coords_task=(
             SUN_ET_AL_2023_ST3_EXTRACTED
-            if config.variant_set == PPP_VARIANT_SET_CIS_EXCLUDED
+            if config.variant_set == PROTEIN_VARIANT_SET_CIS_EXCLUDED
             else None
         ),
         config=config,
