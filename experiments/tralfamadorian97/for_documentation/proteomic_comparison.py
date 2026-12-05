@@ -5,17 +5,19 @@ from mecfs_bio.figures.key_scripts.regenerate_figures import regenerate_figures
 
 
 def go():
-    DEFAULT_RUNNER.run(
-        [
-            # PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
-            # PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED ,
-            PPP_DECODE_RG_CIS_EXCLUDED_DISPLAY_TABLE
-
-        ]
-    )
-    # regenerate_figures(
-    #             [PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM],
+    # DEFAULT_RUNNER.run(
+    #     [
+    #         # PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
+    #         # PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED ,
+    #         PPP_DECODE_RG_CIS_EXCLUDED_DISPLAY_TABLE
+    #
+    #     ]
     # )
+    regenerate_figures(
+                [
+                    PPP_DECODE_RG_CIS_EXCLUDED_DISPLAY_TABLE
+                ],
+    )
 
 if __name__ == "__main__":
     go()
