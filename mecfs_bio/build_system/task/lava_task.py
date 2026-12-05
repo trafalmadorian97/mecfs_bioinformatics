@@ -417,16 +417,14 @@ def _get_sample_overlap_path(
         return None
 
     ct_ldsc_asset = fetch(ct_ldsc_task.asset_id)
-    ct_ldsc_df = (
-        scan_dataframe_asset(ct_ldsc_asset, ct_ldsc_task.meta).collect().to_pandas()
-    )
+    ct_ldsc_df = scan_dataframe_asset(ct_ldsc_asset, ct_ldsc_task.meta).collect()
 
     n = len(pheno_names)
     mat = np.full((n, n), np.nan)
     name_to_idx = {name: i for i, name in enumerate(pheno_names)}
 
     # Fill the matrix from gcov_int (including diagonal for self-LDSC entries)
-    for _, row in ct_ldsc_df.iterrows():
+    for row in ct_ldsc_df.iter_rows(named=True):
         p1, p2 = str(row["p1"]), str(row["p2"])
         if p1 in name_to_idx and p2 in name_to_idx:
             i, j = name_to_idx[p1], name_to_idx[p2]
@@ -438,7 +436,7 @@ def _get_sample_overlap_path(
         np.fill_diagonal(mat, 1)
     else:
         # Fill diagonal from h2_int when self-LDSC entries are missing
-        for _, row in ct_ldsc_df.iterrows():
+        for row in ct_ldsc_df.iter_rows(named=True):
             p2 = str(row["p2"])
             if p2 in name_to_idx:
                 idx = name_to_idx[p2]
@@ -447,12 +445,10 @@ def _get_sample_overlap_path(
 
         if heritability_task is not None:
             heritability_asset = fetch(heritability_task.asset_id)
-            heritability_df = (
-                scan_dataframe_asset(heritability_asset, heritability_task.meta)
-                .collect()
-                .to_pandas()
-            )
-            for _, row in heritability_df.iterrows():
+            heritability_df = scan_dataframe_asset(
+                heritability_asset, heritability_task.meta
+            ).collect()
+            for row in heritability_df.iter_rows(named=True):
                 nm = str(row["p"])
                 if nm in name_to_idx:
                     idx = name_to_idx[nm]
