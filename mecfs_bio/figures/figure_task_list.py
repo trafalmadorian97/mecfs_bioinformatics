@@ -72,8 +72,9 @@ from mecfs_bio.assets.gwas.ldl.willer_et_al.analysis.willer_ldl_ppp_coloc import
 from mecfs_bio.assets.gwas.ldl.willer_et_al.analysis.willer_ldl_standard_analysis import (
     WILLER_ET_AL_EUR_LDL_STANDARD_ANALYSIS,
 )
-from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_decode_somascan_coloc_exploratory import \
-    DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5
+from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_decode_somascan_coloc_exploratory import (
+    DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5,
+)
 from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_gwas_1_cis_pqtl_mr import (
     DECODE_ME_BASIC_CIS_PQTL_MR,
 )
@@ -234,6 +235,7 @@ from mecfs_bio.assets.gwas.myocardial_infarction.analysis.mi_ppp_rg import (
     MV_MI_PPP_RG_CIS_EXCLUDED,
 )
 from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.rg import (
+    PPP_DECODE_RG_CIS_EXCLUDED_DISPLAY_TABLE,
     PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
 )
 from mecfs_bio.assets.gwas.rheumtoid_arthritis.decode_seronegative.analysis.ra_seronegative_standard_analysis import (
@@ -623,6 +625,7 @@ ALL_FIGURE_TASKS: list[Task] = [
     HAPMAP_3_DECODE_SMP_HERITABILITY_FIGURE_TABLE,
     # proteomics cross-study comparison
     PPP_DECODE_RG_CIS_EXCLUDED_HISTOGRAM,
+    PPP_DECODE_RG_CIS_EXCLUDED_DISPLAY_TABLE,
     # PPP_DECODE_RG_CIS_EXCLUDED_WELL_ESTIMATED ,
     # schematic diagrams for docs
     LD_SAME_BRANCH_CORRELATION_DIAGRAM,

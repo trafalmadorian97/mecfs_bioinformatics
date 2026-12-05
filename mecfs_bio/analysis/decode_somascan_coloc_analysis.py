@@ -7,7 +7,6 @@ per run. The per-protein deCODE database must be built first
 from mecfs_bio.analysis.runner.default_runner import DEFAULT_RUNNER
 from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_decode_somascan_coloc_exploratory import (
     DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5,
-    DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5_PLEIOTROPY,
 )
 
 
