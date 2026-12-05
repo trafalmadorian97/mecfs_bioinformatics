@@ -3,7 +3,7 @@ Asset generator comparing, locus by locus, one trait's colocalization with the U
 proteins and with the deCODE SomaScan SMP proteins. Both runs must share the trait and its locus
 definition (lead p threshold and MHC handling), so that a locus id names the same window in each.
 
-For each chosen locus, one row per (locus, protein) candidate pair of either run. PPP and deCODE
+One row per (locus, protein) candidate pair of either run, at every locus of the runs. PPP and deCODE
 pairs are matched on the UniProt accession each study lists for its assay (a full join on locus
 and accession), so a protein seen on only one platform keeps its row. A protein with several
 assays on one platform gives one row per assay combination. The display symbol is the HGNC
@@ -17,10 +17,11 @@ Each platform's status column says why its PP.H4 is or is not there:
   so the run made no candidate pair.
 - not_measured: no assay of the platform has this accession.
 
-The outputs are the all-loci pairs table and one docs-facing display table per locus.
+The outputs are the pairs table and two docs-facing display tables: the full one, and a
+filtered one holding only rows with PP.H4 at or above a threshold on at least one platform.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from pathlib import PurePath
 
 import narwhals as nw
@@ -50,7 +51,9 @@ from mecfs_bio.build_system.task.pipes.composite_pipe import CompositePipe
 from mecfs_bio.build_system.task.pipes.drop_col_pipe import DropColPipe
 from mecfs_bio.build_system.task.pipes.drop_rows_by_value import DropRowsByValue
 from mecfs_bio.build_system.task.pipes.expr_pipe import ExprPipe
-from mecfs_bio.build_system.task.pipes.filter_rows_by_value import FilterRowsByValue
+from mecfs_bio.build_system.task.pipes.filter_rows_by_min_in_col import (
+    FilterRowsByMinInCol,
+)
 from mecfs_bio.build_system.task.pipes.rename_col_pipe import RenameColPipe
 from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.build_system.task.pipes.sort_pipe import SortPipe
@@ -79,6 +82,7 @@ NO_PQTL_IN_WINDOW = "no_pqtl_in_window"
 NOT_MEASURED = "not_measured"
 
 DISPLAY_COLS = [
+    LOCUS_COL,
     PROTEIN_COL,
     UNIPROT_COL,
     OLINK_ASSAY_COL,
@@ -122,39 +126,35 @@ _DECODE_COLUMNS = _PlatformColumns(
 
 
 @frozen(slots=True)
-class LocusTable:
-    locus_id: str
-    task: PipeDataFrameTask
-
-
-@frozen(slots=True)
 class CrossPlatformColocTaskGroup:
     """
-    pairs_task: every chosen locus's pairs, with the locus column.
-    locus_tables: one display table per locus, in the order the loci were given.
+    pairs_task: every locus's pairs, before the display symbols are added.
+    full_display_table: every pair, ordered by locus and then by the better PP.H4.
+    filtered_display_table: the rows of full_display_table with PP.H4 at or above the
+        threshold on at least one platform.
     """
 
     pairs_task: JoinDataFramesTask
-    locus_tables: tuple[LocusTable, ...]
+    full_display_table: JoinDataFramesTask
+    filtered_display_table: PipeDataFrameTask
 
     def terminal_tasks(self) -> list[Task]:
-        return [t.task for t in self.locus_tables]
+        return [self.full_display_table, self.filtered_display_table]
 
 
 def generate_ppp_decode_cross_platform_coloc_tasks(
     base_name: str,
     ppp_group: ColocTaskGroup,
     decode_group: ColocTaskGroup,
-    locus_ids: Sequence[str],
+    h4_threshold: float = 0.8,
 ) -> CrossPlatformColocTaskGroup:
     """
     base_name: prefix of the asset ids.
     ppp_group: the trait's UKB-PPP coloc run.
     decode_group: the trait's deCODE SomaScan SMP coloc run.
-    locus_ids: the loci to compare, as the coloc runs write them (e.g. chr12:1000-2000).
+    h4_threshold: the PP.H4 a row of the filtered display table reaches on some platform.
     """
-    assert len(locus_ids) > 0, "no loci to compare"
-    assert len(set(locus_ids)) == len(locus_ids), f"duplicate locus ids: {locus_ids}"
+    assert 0.0 <= h4_threshold <= 1.0, f"h4_threshold must be in [0, 1]: {h4_threshold}"
     pairs_task = JoinDataFramesTask.create_from_result_df(
         asset_id=f"{base_name}_ppp_decode_coloc_pairs",
         result_df_task=_raw_results_task(
@@ -168,12 +168,10 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
         right_on=[_DECODE_COLUMNS.locus, _DECODE_COLUMNS.uniprot],
         out_format=ParquetOutFormat(),
         df_1_pipe=_platform_pairs_pipe(
-            locus_ids=locus_ids,
             assay_to_uniprot=PPP_STUDY.assay_to_uniprot(),
             columns=_PPP_COLUMNS,
         ),
         df_2_pipe=_platform_pairs_pipe(
-            locus_ids=locus_ids,
             assay_to_uniprot=DECODE_STUDY.assay_to_uniprot(),
             columns=_DECODE_COLUMNS,
         ),
@@ -186,27 +184,25 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
         how="left",
         left_on=[UNIPROT_COL],
         right_on=[HGNC_UNIPROT_ID_COL],
-        out_format=ParquetOutFormat(),
+        out_format=_DOCS_PARQUET,
         df_2_pipe=SelectColPipe(cols_to_select=[HGNC_UNIPROT_ID_COL, HGNC_SYMBOL_COL]),
         out_pipe=_display_pipe(),
     )
     return CrossPlatformColocTaskGroup(
         pairs_task=pairs_task,
-        locus_tables=tuple(
-            LocusTable(
-                locus_id=locus_id,
-                task=_locus_table_task(
-                    base_name=base_name, table_task=table_task, locus_id=locus_id
-                ),
-            )
-            for locus_id in locus_ids
+        full_display_table=table_task,
+        filtered_display_table=PipeDataFrameTask.create(
+            source_task=table_task,
+            asset_id=f"{base_name}_ppp_decode_coloc_table_filtered",
+            out_format=_DOCS_PARQUET,
+            backend="polars",
+            pipes=[
+                _best_pp_h4_pipe(),
+                FilterRowsByMinInCol(min_value=h4_threshold, col=_BEST_PP_H4_COL),
+                SelectColPipe(cols_to_select=DISPLAY_COLS),
+            ],
         ),
     )
-
-
-def locus_asset_suffix(locus_id: str) -> str:
-    """chr12:1000-2000 -> chr12_1000_2000."""
-    return locus_id.replace(":", "_").replace("-", "_")
 
 
 def _raw_results_task(
@@ -223,15 +219,13 @@ def _raw_results_task(
 
 def _platform_pairs_pipe(
     *,
-    locus_ids: Sequence[str],
     assay_to_uniprot: Mapping[str, str],
     columns: _PlatformColumns,
 ) -> CompositePipe:
-    """One run's candidate pairs at the chosen loci, with each assay's UniProt accession."""
+    """One run's candidate pairs, with each assay's UniProt accession."""
     assays = tuple(sorted(assay_to_uniprot))
     return CompositePipe(
         [
-            FilterRowsByValue(target_column=LOCUS_ID_COL, valid_values=list(locus_ids)),
             # Loci without pairs hold one row with no protein.
             DropRowsByValue(
                 target_column=STATUS_COL,
@@ -306,36 +300,26 @@ def _fill_status_pipe(*, status_col: str, measured_uniprots: Iterable[str]) -> E
     )
 
 
+def _best_pp_h4_pipe() -> ExprPipe:
+    """The better of the two PP.H4 values; null when neither platform tested the pair."""
+    return ExprPipe(
+        nw.max_horizontal(nw.col(PPP_PP_H4_COL), nw.col(DECODE_PP_H4_COL)).alias(
+            _BEST_PP_H4_COL
+        )
+    )
+
+
 def _display_pipe() -> CompositePipe:
-    """Rows ordered by the better of the two PP.H4 values, untested pairs last."""
+    """Rows ordered by locus, then by the better of the two PP.H4 values, untested last."""
     return CompositePipe(
         [
             RenameColPipe(old_name=HGNC_SYMBOL_COL, new_name=PROTEIN_COL),
-            ExprPipe(
-                nw.max_horizontal(
-                    nw.col(PPP_PP_H4_COL), nw.col(DECODE_PP_H4_COL)
-                ).alias(_BEST_PP_H4_COL)
-            ),
+            _best_pp_h4_pipe(),
             SortPipe(
                 by=[LOCUS_COL, _BEST_PP_H4_COL, UNIPROT_COL],
                 desc=[False, True, False],
                 nulls_last=True,
             ),
-            SelectColPipe(cols_to_select=[LOCUS_COL, *DISPLAY_COLS]),
-        ]
-    )
-
-
-def _locus_table_task(
-    *, base_name: str, table_task: Task, locus_id: str
-) -> PipeDataFrameTask:
-    return PipeDataFrameTask.create(
-        source_task=table_task,
-        asset_id=f"{base_name}_ppp_decode_coloc_{locus_asset_suffix(locus_id)}",
-        out_format=_DOCS_PARQUET,
-        backend="polars",
-        pipes=[
-            FilterRowsByValue(target_column=LOCUS_COL, valid_values=[locus_id]),
             SelectColPipe(cols_to_select=DISPLAY_COLS),
-        ],
+        ]
     )
