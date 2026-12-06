@@ -17,6 +17,18 @@ Each platform's status column says why its PP.H4 is or is not there:
   so the run made no candidate pair.
 - not_measured: no assay of the platform has this accession.
 
+Each row also carries the Olink-SomaScan agreement for the protein from Eldjarn et al. 2023
+(ST29, via PPP_DECODE_ASSAY_PAIRS): the Spearman correlation of the two assays' levels in 1,514
+Icelanders measured on both platforms from the same plasma sample (SomaScan SMP-normalized), and
+ST29's confidence tier. As coded in ST29, tier 1 is a cis pQTL on both platforms and correlation
+above 0.5, tier 2 a cis pQTL on both with lower correlation, and tier 3 everything else (a cis
+pQTL on at most one platform). The ST29 pair is the one for the row's accession that agrees with
+whichever of the row's two assay ids are present, among the ST29 pairs whose accession both
+studies also list for their assays (so a platform whose own accession for the assay differs,
+and is therefore not_measured here, contributes no pair); when several agree (a platform with no assay
+in the row has several for the protein), the most correlated is kept. A row with no agreeing
+pair has null agreement columns.
+
 The outputs are the pairs table and two docs-facing display tables: the full one, and a
 filtered one holding only rows with PP.H4 at or above a threshold on at least one platform.
 """
@@ -28,6 +40,15 @@ import narwhals as nw
 from attrs import frozen
 
 from mecfs_bio.asset_generator.protein_coloc_asset_generator import ColocTaskGroup
+from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.assay_pairs import (
+    CONFIDENCE_TIER_COL,
+    DECODE_ASSAY_COL,
+    DECODE_UNIPROT_AGREES_COL,
+    OLINK_SMP_CORR_COL,
+    PPP_ASSAY_COL,
+    PPP_DECODE_ASSAY_PAIRS,
+    PPP_UNIPROT_AGREES_COL,
+)
 from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.studies import (
     DECODE_STUDY,
     PPP_STUDY,
@@ -54,9 +75,12 @@ from mecfs_bio.build_system.task.pipes.expr_pipe import ExprPipe
 from mecfs_bio.build_system.task.pipes.filter_rows_by_min_in_col import (
     FilterRowsByMinInCol,
 )
+from mecfs_bio.build_system.task.pipes.filter_rows_by_value import FilterRowsByValue
 from mecfs_bio.build_system.task.pipes.rename_col_pipe import RenameColPipe
 from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.build_system.task.pipes.sort_pipe import SortPipe
+from mecfs_bio.build_system.task.pipes.uniquepipe import UniquePipe
+from mecfs_bio.constants.cross_study_protein_constants import PAIR_UNIPROT_COL
 from mecfs_bio.constants.hgnc_constants import HGNC_SYMBOL_COL, HGNC_UNIPROT_ID_COL
 from mecfs_bio.constants.protein_coloc_constants import (
     LOCUS_CHR_COL,
@@ -82,6 +106,8 @@ PPP_PP_H4_COL = "ppp_pp_h4"
 DECODE_PP_H4_COL = "decode_pp_h4"
 PPP_STATUS_COL = "ppp_status"
 DECODE_STATUS_COL = "decode_status"
+OLINK_SOMASCAN_CORR_COL = "olink_somascan_corr"
+ST29_CONFIDENCE_TIER_COL = "st29_confidence_tier"
 
 NO_PQTL_IN_WINDOW = "no_pqtl_in_window"
 NOT_MEASURED = "not_measured"
@@ -96,9 +122,17 @@ DISPLAY_COLS = [
     DECODE_PP_H4_COL,
     PPP_STATUS_COL,
     DECODE_STATUS_COL,
+    OLINK_SOMASCAN_CORR_COL,
+    ST29_CONFIDENCE_TIER_COL,
 ]
 
 _BEST_PP_H4_COL = "best_pp_h4"
+_ST29_UNIPROT_COL = "st29_uniprot_id"
+_ST29_OLINK_ASSAY_COL = "st29_olink_assay_id"
+_ST29_SOMASCAN_ASSAY_COL = "st29_somascan_assay_id"
+_ST29_ORDER_COL = "st29_order"
+# A row of the pairs table: one (locus, protein) pair per platform.
+_PAIR_ROW_KEY = [LOCUS_COL, UNIPROT_COL, OLINK_ASSAY_COL, SOMASCAN_ASSAY_COL]
 _RAW_RESULTS_READ_SPEC = DataFrameReadSpec(DataFrameParquetFormat())
 _DOCS_PARQUET = ParquetOutFormat(ParquetWriteOptions(byte_stream_split_floats=True))
 
@@ -140,6 +174,7 @@ _DECODE_COLUMNS = _PlatformColumns(
 class CrossPlatformColocTaskGroup:
     """
     pairs_task: every locus's pairs, before the display symbols are added.
+    agreement_task: pairs_task with the ST29 Olink-SomaScan agreement columns.
     full_display_table: every pair, ordered by locus position (chromosome, then window start)
         and then by the better PP.H4.
     filtered_display_table: the rows of full_display_table with PP.H4 at or above the
@@ -147,6 +182,7 @@ class CrossPlatformColocTaskGroup:
     """
 
     pairs_task: JoinDataFramesTask
+    agreement_task: JoinDataFramesTask
     full_display_table: JoinDataFramesTask
     filtered_display_table: PipeDataFrameTask
 
@@ -189,9 +225,20 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
         ),
         out_pipe=_combine_platforms_pipe(),
     )
+    agreement_task = JoinDataFramesTask.create_from_result_df(
+        asset_id=f"{base_name}_ppp_decode_coloc_pairs_agreement",
+        result_df_task=pairs_task,
+        reference_df_task=PPP_DECODE_ASSAY_PAIRS,
+        how="left",
+        left_on=[UNIPROT_COL],
+        right_on=[_ST29_UNIPROT_COL],
+        out_format=ParquetOutFormat(),
+        df_2_pipe=_st29_pairs_pipe(),
+        out_pipe=_choose_st29_pair_pipe(),
+    )
     table_task = JoinDataFramesTask.create_from_result_df(
         asset_id=f"{base_name}_ppp_decode_coloc_table",
-        result_df_task=pairs_task,
+        result_df_task=agreement_task,
         reference_df_task=HGNC_UNIPROT_GENES,
         how="left",
         left_on=[UNIPROT_COL],
@@ -202,6 +249,7 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
     )
     return CrossPlatformColocTaskGroup(
         pairs_task=pairs_task,
+        agreement_task=agreement_task,
         full_display_table=table_task,
         filtered_display_table=PipeDataFrameTask.create(
             source_task=table_task,
@@ -311,6 +359,76 @@ def _combine_platforms_pipe() -> CompositePipe:
                     _DECODE_COLUMNS.start,
                     _PPP_COLUMNS.uniprot,
                     _DECODE_COLUMNS.uniprot,
+                ]
+            ),
+        ]
+    )
+
+
+def _st29_pairs_pipe() -> CompositePipe:
+    """
+    The ST29 assay pairs whose accession both studies list for their assays, renamed so that
+    they do not collide with the pairs table.
+    """
+    renames = {
+        PAIR_UNIPROT_COL: _ST29_UNIPROT_COL,
+        PPP_ASSAY_COL: _ST29_OLINK_ASSAY_COL,
+        DECODE_ASSAY_COL: _ST29_SOMASCAN_ASSAY_COL,
+        OLINK_SMP_CORR_COL: OLINK_SOMASCAN_CORR_COL,
+        CONFIDENCE_TIER_COL: ST29_CONFIDENCE_TIER_COL,
+    }
+    return CompositePipe(
+        [
+            FilterRowsByValue(
+                target_column=PPP_UNIPROT_AGREES_COL, valid_values=[True]
+            ),
+            FilterRowsByValue(
+                target_column=DECODE_UNIPROT_AGREES_COL, valid_values=[True]
+            ),
+            SelectColPipe(cols_to_select=list(renames)),
+            *[
+                RenameColPipe(old_name=old, new_name=new)
+                for old, new in renames.items()
+            ],
+        ]
+    )
+
+
+def _agrees_with_row(st29_col: str, row_col: str) -> nw.Expr:
+    """The ST29 pair's assay is the row's, or the row has no assay on that platform."""
+    return (
+        nw.col(row_col).is_null() | (nw.col(st29_col) == nw.col(row_col))
+    ).fill_null(False)
+
+
+def _choose_st29_pair_pipe() -> CompositePipe:
+    """
+    After the join on accession, which gives each row every ST29 pair of its protein: null
+    the agreement columns of pairs that disagree with the row's assays, then keep one pair
+    per row, the most correlated agreeing one.
+    """
+    agrees = _agrees_with_row(
+        _ST29_OLINK_ASSAY_COL, OLINK_ASSAY_COL
+    ) & _agrees_with_row(_ST29_SOMASCAN_ASSAY_COL, SOMASCAN_ASSAY_COL)
+    return CompositePipe(
+        [
+            *[
+                ExprPipe(nw.when(agrees).then(nw.col(col)).alias(col))
+                for col in (OLINK_SOMASCAN_CORR_COL, ST29_CONFIDENCE_TIER_COL)
+            ],
+            # Ascending order: agreeing pairs by decreasing correlation, then the rest.
+            ExprPipe(
+                nw.when(agrees)
+                .then(-nw.col(OLINK_SOMASCAN_CORR_COL).fill_null(-2.0))
+                .otherwise(nw.lit(3.0))
+                .alias(_ST29_ORDER_COL)
+            ),
+            UniquePipe(by=_PAIR_ROW_KEY, keep="first", order_by=_ST29_ORDER_COL),
+            DropColPipe(
+                cols_to_drop=[
+                    _ST29_OLINK_ASSAY_COL,
+                    _ST29_SOMASCAN_ASSAY_COL,
+                    _ST29_ORDER_COL,
                 ]
             ),
         ]
