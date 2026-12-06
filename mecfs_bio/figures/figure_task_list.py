@@ -98,6 +98,8 @@ from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_coloc import 
     DECODE_ME_PPP_COLOC_EXPLORATORY_2_PROTEIN_INFO,
     DECODE_ME_PPP_COLOC_EXPLORATORY_2_STACK_PLOTS,
 )
+from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_decode_cross_platform_coloc import \
+    DECODE_ME_PPP_DECODE_CROSS_PLATFORM_COLOC
 from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_rg import (
     DECODE_ME_PPP_RG_CIS_EXCLUDED,
 )
@@ -412,6 +414,9 @@ ALL_FIGURE_TASKS: list[Task] = [
         "ipsc_derived_neuro"
     ].gene_manhattan_plot_task,
     DECODE_ME_PPP_RG_CIS_EXCLUDED.display_frame_task,
+    # cross-platform coloc
+    DECODE_ME_PPP_DECODE_CROSS_PLATFORM_COLOC.filtered_display_table,
+    # gwas by subtraction decodeme minus pain
     DECODE_ME_MINUS_PAIN_OLS_GENETIC_CORR_GENERATOR.aggregation_markdown_task,
     DECODE_ME_MINUS_PAIN_OLS_STANDARD_ANALYSIS.magma_gene_manhattan_plot_unwrap,
     DECODE_ME_MINUS_PAIN_OLS_STANDARD_ANALYSIS.magma_tasks.inner.bar_plot_task,

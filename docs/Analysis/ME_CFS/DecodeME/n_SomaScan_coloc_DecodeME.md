@@ -16,3 +16,11 @@ This was an exploratory analysis, so I included all DecodeME loci at which the l
 coloc_results_table("docs/_figs/decode_me_gwas_1_lead_p_1e_5_decode_somascan_smp_coloc_display.parquet",
 id="decodeme-somascan-coloc")
 }}
+
+
+
+Similar caveats to those mentioned in the [PPP colocalization sweep](m_PPP_coloc_DecodeME.md) apply here.
+
+## Discussion
+
+- At the **chr1:7941726-8941726** locus, three proteins from the PPP study had hits.  Notably, these three proteins were also assayed in the deCODE SomaScan study, but none of the three SomaScan proteomic GWAS had hits at this locus. This result is interesting and hard to interpret.
