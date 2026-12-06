@@ -59,7 +59,9 @@ from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.build_system.task.pipes.sort_pipe import SortPipe
 from mecfs_bio.constants.hgnc_constants import HGNC_SYMBOL_COL, HGNC_UNIPROT_ID_COL
 from mecfs_bio.constants.protein_coloc_constants import (
+    LOCUS_CHR_COL,
     LOCUS_ID_COL,
+    LOCUS_START_COL,
     PP_H4_COL,
     PROTEIN_ID_COL,
     RAW_RESULTS_FILENAME,
@@ -69,6 +71,9 @@ from mecfs_bio.constants.protein_coloc_constants import (
 )
 
 LOCUS_COL = "locus"
+# The locus window's chromosome (X as 23) and start, for ordering loci along the genome.
+LOCUS_CHROM_COL = "locus_chrom"
+LOCUS_START_POS_COL = "locus_start"
 PROTEIN_COL = "protein"
 UNIPROT_COL = "uniprot_id"
 OLINK_ASSAY_COL = "olink_assay_id"
@@ -103,6 +108,8 @@ class _PlatformColumns:
     """The names one platform's columns get before the join."""
 
     locus: str
+    chrom: str
+    start: str
     uniprot: str
     assay: str
     pp_h4: str
@@ -111,6 +118,8 @@ class _PlatformColumns:
 
 _PPP_COLUMNS = _PlatformColumns(
     locus="ppp_locus",
+    chrom="ppp_locus_chrom",
+    start="ppp_locus_start",
     uniprot="ppp_uniprot_id",
     assay=OLINK_ASSAY_COL,
     pp_h4=PPP_PP_H4_COL,
@@ -118,6 +127,8 @@ _PPP_COLUMNS = _PlatformColumns(
 )
 _DECODE_COLUMNS = _PlatformColumns(
     locus="decode_locus",
+    chrom="decode_locus_chrom",
+    start="decode_locus_start",
     uniprot="decode_uniprot_id",
     assay=SOMASCAN_ASSAY_COL,
     pp_h4=DECODE_PP_H4_COL,
@@ -129,7 +140,8 @@ _DECODE_COLUMNS = _PlatformColumns(
 class CrossPlatformColocTaskGroup:
     """
     pairs_task: every locus's pairs, before the display symbols are added.
-    full_display_table: every pair, ordered by locus and then by the better PP.H4.
+    full_display_table: every pair, ordered by locus position (chromosome, then window start)
+        and then by the better PP.H4.
     filtered_display_table: the rows of full_display_table with PP.H4 at or above the
         threshold on at least one platform.
     """
@@ -239,6 +251,8 @@ def _platform_pairs_pipe(
             SelectColPipe(
                 cols_to_select=[
                     LOCUS_ID_COL,
+                    LOCUS_CHR_COL,
+                    LOCUS_START_COL,
                     PROTEIN_ID_COL,
                     columns.uniprot,
                     PP_H4_COL,
@@ -246,6 +260,8 @@ def _platform_pairs_pipe(
                 ]
             ),
             RenameColPipe(old_name=LOCUS_ID_COL, new_name=columns.locus),
+            RenameColPipe(old_name=LOCUS_CHR_COL, new_name=columns.chrom),
+            RenameColPipe(old_name=LOCUS_START_COL, new_name=columns.start),
             RenameColPipe(old_name=PROTEIN_ID_COL, new_name=columns.assay),
             RenameColPipe(old_name=PP_H4_COL, new_name=columns.pp_h4),
             RenameColPipe(old_name=STATUS_COL, new_name=columns.status),
@@ -264,6 +280,16 @@ def _combine_platforms_pipe() -> CompositePipe:
             ),
             ExprPipe(
                 nw.coalesce(
+                    nw.col(_PPP_COLUMNS.chrom), nw.col(_DECODE_COLUMNS.chrom)
+                ).alias(LOCUS_CHROM_COL)
+            ),
+            ExprPipe(
+                nw.coalesce(
+                    nw.col(_PPP_COLUMNS.start), nw.col(_DECODE_COLUMNS.start)
+                ).alias(LOCUS_START_POS_COL)
+            ),
+            ExprPipe(
+                nw.coalesce(
                     nw.col(_PPP_COLUMNS.uniprot), nw.col(_DECODE_COLUMNS.uniprot)
                 ).alias(UNIPROT_COL)
             ),
@@ -279,6 +305,10 @@ def _combine_platforms_pipe() -> CompositePipe:
                 cols_to_drop=[
                     _PPP_COLUMNS.locus,
                     _DECODE_COLUMNS.locus,
+                    _PPP_COLUMNS.chrom,
+                    _DECODE_COLUMNS.chrom,
+                    _PPP_COLUMNS.start,
+                    _DECODE_COLUMNS.start,
                     _PPP_COLUMNS.uniprot,
                     _DECODE_COLUMNS.uniprot,
                 ]
@@ -310,14 +340,22 @@ def _best_pp_h4_pipe() -> ExprPipe:
 
 
 def _display_pipe() -> CompositePipe:
-    """Rows ordered by locus, then by the better of the two PP.H4 values, untested last."""
+    """
+    Rows ordered by locus position (chromosome, then window start), then by the better of the
+    two PP.H4 values, untested last.
+    """
     return CompositePipe(
         [
             RenameColPipe(old_name=HGNC_SYMBOL_COL, new_name=PROTEIN_COL),
             _best_pp_h4_pipe(),
             SortPipe(
-                by=[LOCUS_COL, _BEST_PP_H4_COL, UNIPROT_COL],
-                desc=[False, True, False],
+                by=[
+                    LOCUS_CHROM_COL,
+                    LOCUS_START_POS_COL,
+                    _BEST_PP_H4_COL,
+                    UNIPROT_COL,
+                ],
+                desc=[False, False, True, False],
                 nulls_last=True,
             ),
             SelectColPipe(cols_to_select=DISPLAY_COLS),
