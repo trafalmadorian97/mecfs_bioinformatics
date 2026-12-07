@@ -36,6 +36,14 @@ any of the platform's assays with the row's accession does. The flag is a proper
 protein, not of the locus, and is null when the platform has no ST29-flagged assay with the
 accession.
 
+Each row also gives, for each platform, the protein's strongest association with any HapMap3
+variant inside the locus window, as -log10 p (from the platform's HapMap3 database: for UKB-PPP,
+the European discovery cohort). The protein is the row's assay on that platform when the row has
+one, and otherwise every assay of the platform with the row's accession, taking the strongest.
+Only HapMap3 variants are seen, so the value is a lower bound on the window's strongest
+association, and it is the strongest anywhere in the window, which need not be the trait's
+signal. It is null when the platform does not measure the protein.
+
 The outputs are the pairs table and two docs-facing display tables: the full one, and a
 filtered one holding only rows with PP.H4 at or above a threshold on at least one platform.
 """
@@ -74,6 +82,13 @@ from mecfs_bio.build_system.task.base_task import Task
 from mecfs_bio.build_system.task.copy_file_from_directory_task import (
     CopyFileFromDirectoryTask,
 )
+from mecfs_bio.build_system.task.cross_study_protein_ldsc.protein_study import (
+    ProteinStudy,
+)
+from mecfs_bio.build_system.task.cross_study_protein_ldsc.protein_window_signal_task import (
+    ProteinWindowSignalColumns,
+    ProteinWindowSignalTask,
+)
 from mecfs_bio.build_system.task.dataframe_output import (
     ParquetOutFormat,
     ParquetWriteOptions,
@@ -93,9 +108,11 @@ from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.build_system.task.pipes.sort_pipe import SortPipe
 from mecfs_bio.build_system.task.pipes.uniquepipe import UniquePipe
 from mecfs_bio.constants.cross_study_protein_constants import PAIR_UNIPROT_COL
+from mecfs_bio.constants.genomic_coordinate_constants import GenomeBuild
 from mecfs_bio.constants.hgnc_constants import HGNC_SYMBOL_COL, HGNC_UNIPROT_ID_COL
 from mecfs_bio.constants.protein_coloc_constants import (
     LOCUS_CHR_COL,
+    LOCUS_END_COL,
     LOCUS_ID_COL,
     LOCUS_START_COL,
     PP_H4_COL,
@@ -110,6 +127,7 @@ LOCUS_COL = "locus"
 # The locus window's chromosome (X as 23) and start, for ordering loci along the genome.
 LOCUS_CHROM_COL = "locus_chrom"
 LOCUS_START_POS_COL = "locus_start"
+LOCUS_END_POS_COL = "locus_end"
 PROTEIN_COL = "protein"
 UNIPROT_COL = "uniprot_id"
 OLINK_ASSAY_COL = "olink_assay_id"
@@ -122,6 +140,8 @@ OLINK_SOMASCAN_CORR_COL = "olink_somascan_corr"
 ST29_CONFIDENCE_TIER_COL = "st29_confidence_tier"
 OLINK_CIS_PQTL_COL = "olink_cis_pqtl"
 SOMASCAN_CIS_PQTL_COL = "somascan_cis_pqtl"
+PPP_HM3_MAX_MLOG10P_COL = "ppp_hm3_max_mlog10p"
+DECODE_HM3_MAX_MLOG10P_COL = "decode_hm3_max_mlog10p"
 
 NO_PQTL_IN_WINDOW = "no_pqtl_in_window"
 NOT_MEASURED = "not_measured"
@@ -136,6 +156,8 @@ DISPLAY_COLS = [
     DECODE_PP_H4_COL,
     PPP_STATUS_COL,
     DECODE_STATUS_COL,
+    PPP_HM3_MAX_MLOG10P_COL,
+    DECODE_HM3_MAX_MLOG10P_COL,
     OLINK_CIS_PQTL_COL,
     SOMASCAN_CIS_PQTL_COL,
     OLINK_SOMASCAN_CORR_COL,
@@ -161,6 +183,7 @@ class _PlatformColumns:
     locus: str
     chrom: str
     start: str
+    end: str
     uniprot: str
     assay: str
     pp_h4: str
@@ -171,6 +194,7 @@ _PPP_COLUMNS = _PlatformColumns(
     locus="ppp_locus",
     chrom="ppp_locus_chrom",
     start="ppp_locus_start",
+    end="ppp_locus_end",
     uniprot="ppp_uniprot_id",
     assay=OLINK_ASSAY_COL,
     pp_h4=PPP_PP_H4_COL,
@@ -180,6 +204,7 @@ _DECODE_COLUMNS = _PlatformColumns(
     locus="decode_locus",
     chrom="decode_locus_chrom",
     start="decode_locus_start",
+    end="decode_locus_end",
     uniprot="decode_uniprot_id",
     assay=SOMASCAN_ASSAY_COL,
     pp_h4=DECODE_PP_H4_COL,
@@ -193,6 +218,8 @@ class CrossPlatformColocTaskGroup:
     pairs_task: every locus's pairs, before the display symbols are added.
     agreement_task: pairs_task with the ST29 Olink-SomaScan agreement columns.
     cis_pqtl_task: agreement_task with each platform's ST29 cis pQTL flag for the protein.
+    ppp_signal_task: cis_pqtl_task with the PPP strongest HapMap3 association in the window.
+    decode_signal_task: ppp_signal_task with the deCODE strongest HapMap3 association.
     full_display_table: every pair, ordered by locus position (chromosome, then window start)
         and then by the better PP.H4.
     filtered_display_table: the rows of full_display_table with PP.H4 at or above the
@@ -202,6 +229,8 @@ class CrossPlatformColocTaskGroup:
     pairs_task: JoinDataFramesTask
     agreement_task: JoinDataFramesTask
     cis_pqtl_task: JoinDataFramesTask
+    ppp_signal_task: ProteinWindowSignalTask
+    decode_signal_task: ProteinWindowSignalTask
     full_display_table: JoinDataFramesTask
     filtered_display_table: PipeDataFrameTask
 
@@ -213,12 +242,14 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
     base_name: str,
     ppp_group: ColocTaskGroup,
     decode_group: ColocTaskGroup,
+    locus_genome_build: GenomeBuild,
     h4_threshold: float = 0.8,
 ) -> CrossPlatformColocTaskGroup:
     """
     base_name: prefix of the asset ids.
     ppp_group: the trait's UKB-PPP coloc run.
     decode_group: the trait's deCODE SomaScan SMP coloc run.
+    locus_genome_build: the genome build of the runs' locus windows.
     h4_threshold: the PP.H4 a row of the filtered display table reaches on some platform.
     """
     assert 0.0 <= h4_threshold <= 1.0, f"h4_threshold must be in [0, 1]: {h4_threshold}"
@@ -275,9 +306,25 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
             ]
         ),
     )
+    ppp_signal_task = _window_signal_task(
+        asset_id=f"{base_name}_ppp_decode_coloc_pairs_ppp_signal",
+        study=PPP_STUDY,
+        query_task=cis_pqtl_task,
+        assay_col=OLINK_ASSAY_COL,
+        out_col=PPP_HM3_MAX_MLOG10P_COL,
+        locus_genome_build=locus_genome_build,
+    )
+    decode_signal_task = _window_signal_task(
+        asset_id=f"{base_name}_ppp_decode_coloc_pairs_decode_signal",
+        study=DECODE_STUDY,
+        query_task=ppp_signal_task,
+        assay_col=SOMASCAN_ASSAY_COL,
+        out_col=DECODE_HM3_MAX_MLOG10P_COL,
+        locus_genome_build=locus_genome_build,
+    )
     table_task = JoinDataFramesTask.create_from_result_df(
         asset_id=f"{base_name}_ppp_decode_coloc_table",
-        result_df_task=cis_pqtl_task,
+        result_df_task=decode_signal_task,
         reference_df_task=HGNC_UNIPROT_GENES,
         how="left",
         left_on=[UNIPROT_COL],
@@ -290,6 +337,8 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
         pairs_task=pairs_task,
         agreement_task=agreement_task,
         cis_pqtl_task=cis_pqtl_task,
+        ppp_signal_task=ppp_signal_task,
+        decode_signal_task=decode_signal_task,
         full_display_table=table_task,
         filtered_display_table=PipeDataFrameTask.create(
             source_task=table_task,
@@ -302,6 +351,31 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
                 SelectColPipe(cols_to_select=DISPLAY_COLS),
             ],
         ),
+    )
+
+
+def _window_signal_task(
+    *,
+    asset_id: str,
+    study: ProteinStudy,
+    query_task: Task,
+    assay_col: str,
+    out_col: str,
+    locus_genome_build: GenomeBuild,
+) -> ProteinWindowSignalTask:
+    return ProteinWindowSignalTask.create(
+        asset_id,
+        study=study,
+        query_task=query_task,
+        columns=ProteinWindowSignalColumns(
+            chrom=LOCUS_CHROM_COL,
+            start=LOCUS_START_POS_COL,
+            end=LOCUS_END_POS_COL,
+            uniprot=UNIPROT_COL,
+            assay=assay_col,
+            out_mlog10p=out_col,
+        ),
+        query_genome_build=locus_genome_build,
     )
 
 
@@ -341,6 +415,7 @@ def _platform_pairs_pipe(
                     LOCUS_ID_COL,
                     LOCUS_CHR_COL,
                     LOCUS_START_COL,
+                    LOCUS_END_COL,
                     PROTEIN_ID_COL,
                     columns.uniprot,
                     PP_H4_COL,
@@ -350,6 +425,7 @@ def _platform_pairs_pipe(
             RenameColPipe(old_name=LOCUS_ID_COL, new_name=columns.locus),
             RenameColPipe(old_name=LOCUS_CHR_COL, new_name=columns.chrom),
             RenameColPipe(old_name=LOCUS_START_COL, new_name=columns.start),
+            RenameColPipe(old_name=LOCUS_END_COL, new_name=columns.end),
             RenameColPipe(old_name=PROTEIN_ID_COL, new_name=columns.assay),
             RenameColPipe(old_name=PP_H4_COL, new_name=columns.pp_h4),
             RenameColPipe(old_name=STATUS_COL, new_name=columns.status),
@@ -378,6 +454,11 @@ def _combine_platforms_pipe() -> CompositePipe:
             ),
             ExprPipe(
                 nw.coalesce(
+                    nw.col(_PPP_COLUMNS.end), nw.col(_DECODE_COLUMNS.end)
+                ).alias(LOCUS_END_POS_COL)
+            ),
+            ExprPipe(
+                nw.coalesce(
                     nw.col(_PPP_COLUMNS.uniprot), nw.col(_DECODE_COLUMNS.uniprot)
                 ).alias(UNIPROT_COL)
             ),
@@ -397,6 +478,8 @@ def _combine_platforms_pipe() -> CompositePipe:
                     _DECODE_COLUMNS.chrom,
                     _PPP_COLUMNS.start,
                     _DECODE_COLUMNS.start,
+                    _PPP_COLUMNS.end,
+                    _DECODE_COLUMNS.end,
                     _PPP_COLUMNS.uniprot,
                     _DECODE_COLUMNS.uniprot,
                 ]
