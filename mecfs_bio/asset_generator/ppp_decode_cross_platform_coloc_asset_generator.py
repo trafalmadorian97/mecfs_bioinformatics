@@ -29,6 +29,13 @@ and is therefore not_measured here, contributes no pair); when several agree (a 
 in the row has several for the protein), the most correlated is kept. A row with no agreeing
 pair has null agreement columns.
 
+Each row also says, for each platform, whether ST29 reports a cis pQTL for the protein (via
+PPP_DECODE_CIS_PQTL_FLAGS): for Olink, in the UKB British-Irish Olink pQTL scan of Eldjarn et
+al.; for SomaScan, in the deCODE SomaScan pQTL scan. A protein has a cis pQTL on a platform when
+any of the platform's assays with the row's accession does. The flag is a property of the
+protein, not of the locus, and is null when the platform has no ST29-flagged assay with the
+accession.
+
 The outputs are the pairs table and two docs-facing display tables: the full one, and a
 filtered one holding only rows with PP.H4 at or above a threshold on at least one platform.
 """
@@ -48,6 +55,11 @@ from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.assay_pairs impo
     PPP_ASSAY_COL,
     PPP_DECODE_ASSAY_PAIRS,
     PPP_UNIPROT_AGREES_COL,
+)
+from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.cis_pqtl_flags import (
+    DECODE_CIS_PQTL_COL,
+    PPP_CIS_PQTL_COL,
+    PPP_DECODE_CIS_PQTL_FLAGS,
 )
 from mecfs_bio.assets.gwas.proteomics_cross_study.ppp_vs_decode.studies import (
     DECODE_STUDY,
@@ -108,6 +120,8 @@ PPP_STATUS_COL = "ppp_status"
 DECODE_STATUS_COL = "decode_status"
 OLINK_SOMASCAN_CORR_COL = "olink_somascan_corr"
 ST29_CONFIDENCE_TIER_COL = "st29_confidence_tier"
+OLINK_CIS_PQTL_COL = "olink_cis_pqtl"
+SOMASCAN_CIS_PQTL_COL = "somascan_cis_pqtl"
 
 NO_PQTL_IN_WINDOW = "no_pqtl_in_window"
 NOT_MEASURED = "not_measured"
@@ -122,12 +136,15 @@ DISPLAY_COLS = [
     DECODE_PP_H4_COL,
     PPP_STATUS_COL,
     DECODE_STATUS_COL,
+    OLINK_CIS_PQTL_COL,
+    SOMASCAN_CIS_PQTL_COL,
     OLINK_SOMASCAN_CORR_COL,
     ST29_CONFIDENCE_TIER_COL,
 ]
 
 _BEST_PP_H4_COL = "best_pp_h4"
 _ST29_UNIPROT_COL = "st29_uniprot_id"
+_CIS_PQTL_UNIPROT_COL = "cis_pqtl_uniprot_id"
 _ST29_OLINK_ASSAY_COL = "st29_olink_assay_id"
 _ST29_SOMASCAN_ASSAY_COL = "st29_somascan_assay_id"
 _ST29_ORDER_COL = "st29_order"
@@ -175,6 +192,7 @@ class CrossPlatformColocTaskGroup:
     """
     pairs_task: every locus's pairs, before the display symbols are added.
     agreement_task: pairs_task with the ST29 Olink-SomaScan agreement columns.
+    cis_pqtl_task: agreement_task with each platform's ST29 cis pQTL flag for the protein.
     full_display_table: every pair, ordered by locus position (chromosome, then window start)
         and then by the better PP.H4.
     filtered_display_table: the rows of full_display_table with PP.H4 at or above the
@@ -183,6 +201,7 @@ class CrossPlatformColocTaskGroup:
 
     pairs_task: JoinDataFramesTask
     agreement_task: JoinDataFramesTask
+    cis_pqtl_task: JoinDataFramesTask
     full_display_table: JoinDataFramesTask
     filtered_display_table: PipeDataFrameTask
 
@@ -236,9 +255,29 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
         df_2_pipe=_st29_pairs_pipe(),
         out_pipe=_choose_st29_pair_pipe(),
     )
+    cis_pqtl_task = JoinDataFramesTask.create_from_result_df(
+        asset_id=f"{base_name}_ppp_decode_coloc_pairs_cis_pqtl",
+        result_df_task=agreement_task,
+        reference_df_task=PPP_DECODE_CIS_PQTL_FLAGS,
+        how="left",
+        left_on=[UNIPROT_COL],
+        right_on=[_CIS_PQTL_UNIPROT_COL],
+        out_format=ParquetOutFormat(),
+        df_2_pipe=CompositePipe(
+            [
+                RenameColPipe(
+                    old_name=PAIR_UNIPROT_COL, new_name=_CIS_PQTL_UNIPROT_COL
+                ),
+                RenameColPipe(old_name=PPP_CIS_PQTL_COL, new_name=OLINK_CIS_PQTL_COL),
+                RenameColPipe(
+                    old_name=DECODE_CIS_PQTL_COL, new_name=SOMASCAN_CIS_PQTL_COL
+                ),
+            ]
+        ),
+    )
     table_task = JoinDataFramesTask.create_from_result_df(
         asset_id=f"{base_name}_ppp_decode_coloc_table",
-        result_df_task=agreement_task,
+        result_df_task=cis_pqtl_task,
         reference_df_task=HGNC_UNIPROT_GENES,
         how="left",
         left_on=[UNIPROT_COL],
@@ -250,6 +289,7 @@ def generate_ppp_decode_cross_platform_coloc_tasks(
     return CrossPlatformColocTaskGroup(
         pairs_task=pairs_task,
         agreement_task=agreement_task,
+        cis_pqtl_task=cis_pqtl_task,
         full_display_table=table_task,
         filtered_display_table=PipeDataFrameTask.create(
             source_task=table_task,
