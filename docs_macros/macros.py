@@ -935,7 +935,7 @@ CROSS_PLATFORM_COLOC_TABLE_CAPTION = _columns_caption(
         OLINK_SOMASCAN_CORR_COL: "Spearman correlation between measured values of the Olink and SomaScan assays reported by Eldjarn et al.  This measure is derived from 1,514 Icelanders whose protein levels were measured with both assays",
         ST29_CONFIDENCE_TIER_COL: "Confidence tier assigned by Eldjarn et al. to this protein.  Based on correlation and the presence of cis-pQTLs",
     },
-    sep="."
+    sep=".",
 )
 
 PROTEIN_COLOC_RESULTS_TABLE_CAPTION = (
