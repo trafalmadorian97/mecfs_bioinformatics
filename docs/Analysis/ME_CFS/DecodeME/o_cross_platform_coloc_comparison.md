@@ -6,5 +6,9 @@ We have run colocalization sweeps comparing the DecodeME summary statistics to p
 
 
 {{
-data_table("docs/_figs/decode_me_gwas_1_exploratory_ppp_decode_coloc_table_filtered.parquet",id="cross-platform-coloc")
+cross_platform_coloc_table("docs/_figs/decode_me_gwas_1_exploratory_ppp_decode_coloc_table_filtered.parquet",id="cross-platform-coloc")
 }}
+
+Notable observations:
+
+- 
