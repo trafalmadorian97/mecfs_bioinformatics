@@ -921,20 +921,21 @@ LDSC_DIAGNOSTIC_PLOT_CAPTION = "LDSC diagnostic plot.  Genetic variants are binn
 
 CROSS_PLATFORM_COLOC_TABLE_CAPTION = _columns_caption(
     {
-        LOCUS_COL: "",
-        PROTEIN_COL: "",
-        UNIPROT_COL: "",
-        OLINK_ASSAY_COL: "",
-        SOMASCAN_ASSAY_COL: "",
-        PPP_PP_H4_COL: "",
-        DECODE_PP_H4_COL: "",
-        PPP_STATUS_COL: "",
-        DECODE_STATUS_COL: "",
-        OLINK_CIS_PQTL_COL: "",
-        SOMASCAN_CIS_PQTL_COL: "",
-        OLINK_SOMASCAN_CORR_COL: "",
-        ST29_CONFIDENCE_TIER_COL: "",
-    }
+        LOCUS_COL: "Genomic interval at which colocalization is run",
+        PROTEIN_COL: "Symbol of protein being colocalized",
+        UNIPROT_COL: "ID of protein being colocalized",
+        OLINK_ASSAY_COL: "ID of the Olink assay for the protein",
+        SOMASCAN_ASSAY_COL: "ID of the SomaScan assay for the protein",
+        PPP_PP_H4_COL: "PPP Olink posterior probability of colocalization",
+        DECODE_PP_H4_COL: "SomaScan deCODE posterior probability of colocalization",
+        PPP_STATUS_COL: "Indicates whether the PPP Olink study measured this protein and, if so, whether the resulting proteomic GWAS had a hit at this locus",
+        DECODE_STATUS_COL: "Indicates whether the deCODE SomaScan study measured this protein and, if so, whether the resulting proteomic GWAS had a hit at this locus",
+        OLINK_CIS_PQTL_COL: "Indicates whether the PPP Olink proteomic GWAS had a cis-PQTL.  Note that this column does not depend on the locus, and is instead a global property of the totemic GWAS.  Having a cis-pQTL provides confidence that the assay measured the right protein",
+        SOMASCAN_CIS_PQTL_COL: "Indicates whether the deCODE SomaScan proteomic GWAS had a cis-PQTL.  Note that this column does not depend on the locus, and is instead a global property of the totemic GWAS.  Having a cis-pQTL provides confidence that the assay measured the right protein",
+        OLINK_SOMASCAN_CORR_COL: "Spearman correlation between measured values of the Olink and SomaScan assays reported by Eldjarn et al.  This measure is derived from 1,514 Icelanders whose protein levels were measured with both assays",
+        ST29_CONFIDENCE_TIER_COL: "Confidence tier assigned by Eldjarn et al. to this protein.  Based on correlation and the presence of cis-pQTLs",
+    },
+    sep="."
 )
 
 PROTEIN_COLOC_RESULTS_TABLE_CAPTION = (
