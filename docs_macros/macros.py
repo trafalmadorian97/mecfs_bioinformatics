@@ -36,6 +36,21 @@ from mecfs_bio.constants.polyfun_explain_display_columns import (
     PIP_U_COL,
     secondary_pos_display_col,
 )
+from mecfs_bio.constants.ppp_decode_cross_platform_coloc_constants import (
+    DECODE_PP_H4_COL,
+    DECODE_STATUS_COL,
+    LOCUS_COL,
+    OLINK_ASSAY_COL,
+    OLINK_CIS_PQTL_COL,
+    OLINK_SOMASCAN_CORR_COL,
+    PPP_PP_H4_COL,
+    PPP_STATUS_COL,
+    PROTEIN_COL,
+    SOMASCAN_ASSAY_COL,
+    SOMASCAN_CIS_PQTL_COL,
+    ST29_CONFIDENCE_TIER_COL,
+    UNIPROT_COL,
+)
 from mecfs_bio.constants.protein_coloc_constants import (
     DISPLAY_ASSAY_ID_COL,
     DISPLAY_CIS_STATUS_COL,
@@ -441,6 +456,18 @@ def define_env(env: MacrosPlugin) -> None:
             precision=precision,
             caption=PROTEIN_COLOC_RESULTS_TABLE_CAPTION,
             hidden_columns=[DISPLAY_LEAD_VARIANT_COL],
+        )
+
+    @env.macro
+    def cross_platform_coloc_table(
+        src: str, id: str, page_size: int = 20, precision: int = 4
+    ) -> str:
+        return data_table(
+            src=src,
+            id=id,
+            page_size=page_size,
+            precision=precision,
+            caption=CROSS_PLATFORM_COLOC_TABLE_CAPTION,
         )
 
     @env.macro
@@ -891,6 +918,24 @@ SUSIE_POLYFUN_VARIANT_DETAIL_TABLE_CAPTION = _columns_caption(
 
 LDSC_DIAGNOSTIC_PLOT_CAPTION = "LDSC diagnostic plot.  Genetic variants are binned by LD Score.  For each bin, we plot the mean LD score of variants in the bin (x axis) against Wald chi squared statistic (y axis 1) and scaled Wald chi squared statistic (y axis 2). Each plotted bin includes error bars indicating the standard error of bin chi squared mean. We also plot the LDSC regression line (solid) and the line corresponding to chi squared =1 (dashed).  If the LDSC model fits the data perfectly, we should expect that the intercept of the regression line is at chi squared=1"
 
+
+CROSS_PLATFORM_COLOC_TABLE_CAPTION = _columns_caption(
+    {
+        LOCUS_COL: "",
+        PROTEIN_COL: "",
+        UNIPROT_COL: "",
+        OLINK_ASSAY_COL: "",
+        SOMASCAN_ASSAY_COL: "",
+        PPP_PP_H4_COL: "",
+        DECODE_PP_H4_COL: "",
+        PPP_STATUS_COL: "",
+        DECODE_STATUS_COL: "",
+        OLINK_CIS_PQTL_COL: "",
+        SOMASCAN_CIS_PQTL_COL: "",
+        OLINK_SOMASCAN_CORR_COL: "",
+        ST29_CONFIDENCE_TIER_COL: "",
+    }
+)
 
 PROTEIN_COLOC_RESULTS_TABLE_CAPTION = (
     "Results of colocalization analysis. "
