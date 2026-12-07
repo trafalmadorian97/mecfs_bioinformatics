@@ -23,6 +23,9 @@ ST29_TARGETED_SOMA_COL = "Targeted Soma"
 ST29_OLINK_SMP_CORR_COL = "olink smp corr"
 ST29_CONFIDENCE_TIER_COL = "confidence tier"
 ST29_CIS_PQTL_BOTH_HIGH_CORR_COL = "cis pQTL on both and high correlation (> 0.5)"
+# Y or N: whether the platform's assay has a cis pQTL (Olink: UKB British-Irish; SomaScan: deCODE).
+ST29_CIS_PQTL_OLINK_COL = "cis pQTL olink"
+ST29_CIS_PQTL_SOMA_COL = "cis pQTL soma"
 
 ELDJARN_ET_AL_2023_ST29_EXTRACTED = ExtractSheetFromExelFileTask.create(
     asset_id="eldjarn_et_al_2023_st29_extracted",
@@ -39,6 +42,8 @@ ELDJARN_ET_AL_2023_ST29_EXTRACTED = ExtractSheetFromExelFileTask.create(
             ST29_OLINK_SMP_CORR_COL,
             ST29_CONFIDENCE_TIER_COL,
             ST29_CIS_PQTL_BOTH_HIGH_CORR_COL,
+            ST29_CIS_PQTL_OLINK_COL,
+            ST29_CIS_PQTL_SOMA_COL,
         ]
     ),
 )
