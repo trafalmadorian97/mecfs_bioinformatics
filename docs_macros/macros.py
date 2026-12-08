@@ -9,8 +9,10 @@ from pathlib import Path, PurePosixPath
 import polars as pl
 from mkdocs_macros.plugin import MacrosPlugin
 
-from mecfs_bio.asset_generator.ppp_decode_cross_platform_coloc_asset_generator import PPP_HM3_MAX_MLOG10P_COL, \
-    DECODE_HM3_MAX_MLOG10P_COL
+from mecfs_bio.asset_generator.ppp_decode_cross_platform_coloc_asset_generator import (
+    DECODE_HM3_MAX_MLOG10P_COL,
+    PPP_HM3_MAX_MLOG10P_COL,
+)
 from mecfs_bio.constants.annotation_weights_constants import (
     ANNOTATION_COL,
     FAMILY_COL,
@@ -932,7 +934,7 @@ CROSS_PLATFORM_COLOC_TABLE_CAPTION = _columns_caption(
         DECODE_PP_H4_COL: "SomaScan deCODE posterior probability of colocalization",
         PPP_STATUS_COL: "Indicates whether the PPP Olink study measured this protein and, if so, whether the resulting proteomic GWAS had a hit at this locus",
         DECODE_STATUS_COL: "Indicates whether the deCODE SomaScan study measured this protein and, if so, whether the resulting proteomic GWAS had a hit at this locus",
-        PPP_HM3_MAX_MLOG10P_COL:"Strongest p value of a hapmap3 variant at the locus in the PPP Olink GWAS",
+        PPP_HM3_MAX_MLOG10P_COL: "Strongest p value of a hapmap3 variant at the locus in the PPP Olink GWAS",
         DECODE_HM3_MAX_MLOG10P_COL: "Strongest p value of a hapmap3 variant at the locus in the deCode SomaScan GWAS",
         OLINK_CIS_PQTL_COL: "Indicates whether the PPP Olink proteomic GWAS had a cis-PQTL.  Note that this column does not depend on the locus, and is instead a global property of the totemic GWAS.  Having a cis-pQTL provides confidence that the assay measured the right protein",
         SOMASCAN_CIS_PQTL_COL: "Indicates whether the deCODE SomaScan proteomic GWAS had a cis-PQTL.  Note that this column does not depend on the locus, and is instead a global property of the totemic GWAS.  Having a cis-pQTL provides confidence that the assay measured the right protein",
@@ -964,5 +966,4 @@ PROTEIN_COLOC_RESULTS_TABLE_CAPTION = (
     + "."
 )
 
-CROSS_PLATFORM_PROTEIN_COLOC_TABLE_CAPTION = ( "")
-
+CROSS_PLATFORM_PROTEIN_COLOC_TABLE_CAPTION = ""

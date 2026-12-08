@@ -98,8 +98,9 @@ from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_coloc import 
     DECODE_ME_PPP_COLOC_EXPLORATORY_2_PROTEIN_INFO,
     DECODE_ME_PPP_COLOC_EXPLORATORY_2_STACK_PLOTS,
 )
-from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_decode_cross_platform_coloc import \
-    DECODE_ME_PPP_DECODE_CROSS_PLATFORM_COLOC
+from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_decode_cross_platform_coloc import (
+    DECODE_ME_PPP_DECODE_CROSS_PLATFORM_COLOC,
+)
 from mecfs_bio.assets.gwas.me_cfs.decode_me.analysis.decode_me_ppp_rg import (
     DECODE_ME_PPP_RG_CIS_EXCLUDED,
 )
