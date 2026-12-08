@@ -20,5 +20,6 @@ DECODE_ME_PPP_DECODE_CROSS_PLATFORM_COLOC = (
         base_name="decode_me_gwas_1_exploratory",
         ppp_group=DECODE_ME_PPP_COLOC_EXPLORATORY_2,
         decode_group=DECODE_ME_DECODE_SOMASCAN_SMP_COLOC_LEAD_P_1E_5,
+        locus_genome_build="38",
     )
 )
