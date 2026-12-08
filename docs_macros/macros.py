@@ -9,13 +9,13 @@ from pathlib import Path, PurePosixPath
 import polars as pl
 from mkdocs_macros.plugin import MacrosPlugin
 
-from mecfs_bio.asset_generator.ppp_decode_cross_platform_coloc_asset_generator import (
-    DECODE_HM3_MAX_MLOG10P_COL,
-    PPP_HM3_MAX_MLOG10P_COL,
-)
 from mecfs_bio.constants.annotation_weights_constants import (
     ANNOTATION_COL,
     FAMILY_COL,
+)
+from mecfs_bio.constants.cross_study_protein_constants import (
+    DECODE_HM3_MAX_MLOG10P_COL,
+    PPP_HM3_MAX_MLOG10P_COL,
 )
 from mecfs_bio.constants.polyfun_explain_display_columns import (
     CS_PF_EXT_COL,

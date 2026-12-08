@@ -72,3 +72,7 @@ def study_col(study_name: str, field: str) -> str:
     """The column holding field for the given study, e.g. study_col("ppp", "h2") is "ppp_h2"."""
     assert_valid_study_name(study_name)
     return f"{study_name}_{field}"
+
+
+PPP_HM3_MAX_MLOG10P_COL = "ppp_hm3_max_mlog10p"
+DECODE_HM3_MAX_MLOG10P_COL = "decode_hm3_max_mlog10p"
