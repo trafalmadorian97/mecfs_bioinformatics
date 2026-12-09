@@ -123,18 +123,44 @@ Produces the hg38, REF/ALT-oriented variant set to score.
 
   A locus with no qualifying credible set passes through with zero rows and a status entry, not an
   error.
-- **Mapping b37 → hg38.** Two options:
-  - (a) Lift the b37 positions over with the same chain gwaslab uses. Then join exactly on
-    (chrom, pos38, unordered alleles) against `DECODE_ME_GWAS_1_BUILD_38_HARMONIZED`.
-  - (b) Join on rsID against `DECODE_ME_GWAS_1_ASSIGN_RSIDS_BUILD_38`. dbSNP 150 and the build-38
-    dbSNP release differ, so merged rsIDs would silently drop.
+- **Mapping b37 → hg38.** Use the polars liftover from
+  `2026-12-09-polars-liftover-design.md`: the `liftover_variants` function with the
+  `hg19ToHg38` `ChainSegmentsTask`. Called as a function inside [A], since the input is a few
+  thousand rows. Then join exactly on (chrom, pos38, unordered alleles) against the hg38
+  harmonized table. That join also checks the lift-back: hg38 → b37 → hg38 is not guaranteed to
+  round-trip, and any credible-set variant that doesn't land on a native hg38 row fails loudly
+  instead of being scored at the wrong place.
 
-  **Recommend (a)**, with fail-fast assertions:
-  - every credible-set variant maps to exactly one hg38 row;
+  Fail-fast assertions:
+  - every credible-set variant lifts with status `mapped`;
+  - it then matches exactly one hg38 row;
   - REF matches the hg38 FASTA.
 
-  Background variants that fail to map may be dropped, but log the count. The hg38 sumstats Task
-  is a parameter of [A], because a positive-control trait needs its own hg38 table.
+  A credible-set variant with status `multi_hit`, `span_broken` or `reverse_strand_indel` is a
+  real edge case. Report it by name in the error rather than silently dropping it; if one occurs in
+  practice, decide then whether to allow it explicitly. Background variants that fail to lift or
+  match may be dropped, but log the count per status. The hg38 sumstats Task is a parameter of
+  [A], because a positive-control trait needs its own hg38 table.
+
+  Rejected alternative: joining on rsID against `DECODE_ME_GWAS_1_ASSIGN_RSIDS_BUILD_38`.
+  dbSNP 150 and the build-38 dbSNP release differ, so merged rsIDs would silently drop.
+
+  **Later simplification: no lift-back at all.** If the DecodeME hg38 → b37 chain is migrated to
+  `LiftoverTask`, the b37 tables carry the native hg38 coordinate as `LIFTOVER_SRC_POS`. If that
+  column survives harmonization, the rsID join and SuSiE's filtered GWAS table, the [A0] contract
+  can carry it, and [A] reads it directly: no liftover, with the exact join kept as a check. This
+  depends on the passthrough and result-change checks in the liftover design's Rollout section, so
+  v1 of [A] doesn't wait for it.
+
+  **Traits with no native hg38 table.** Height (Yengo 2022) is published in b37, so there is no
+  native hg38 table to join against; IBD (Liu 2023) is native hg38, like DecodeME. The hg38
+  sumstats Task is therefore optional in [A]. Without it:
+  - the lifted variants are checked only against the hg38 FASTA (REF must match one allele);
+  - `beta_alt` comes from the b37 REF-oriented table, flipped where the hg38 REF is the other
+    allele (rare: sites where the reference base differs between assemblies);
+  - `sign_trusted` follows the b37 harmonizer's palindrome resolution.
+
+  [A] keeps the lift-up path either way.
 - **Orientation.** Score ALT vs REF, where REF is the hg38 reference allele. Take `beta_alt` from the
   hg38 harmonized table, because it is REF-oriented by construction.
   - The with-palindromes runs keep strand-ambiguous SNVs. The hg38 harmonizer drops palindromes it
