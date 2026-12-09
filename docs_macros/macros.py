@@ -13,6 +13,10 @@ from mecfs_bio.constants.annotation_weights_constants import (
     ANNOTATION_COL,
     FAMILY_COL,
 )
+from mecfs_bio.constants.cross_study_protein_constants import (
+    DECODE_HM3_MAX_MLOG10P_COL,
+    PPP_HM3_MAX_MLOG10P_COL,
+)
 from mecfs_bio.constants.polyfun_explain_display_columns import (
     CS_PF_EXT_COL,
     CS_PF_INT_COL,
@@ -35,6 +39,21 @@ from mecfs_bio.constants.polyfun_explain_display_columns import (
     PIP_PF_INT_COL,
     PIP_U_COL,
     secondary_pos_display_col,
+)
+from mecfs_bio.constants.ppp_decode_cross_platform_coloc_constants import (
+    DECODE_PP_H4_COL,
+    DECODE_STATUS_COL,
+    LOCUS_COL,
+    OLINK_ASSAY_COL,
+    OLINK_CIS_PQTL_COL,
+    OLINK_SOMASCAN_CORR_COL,
+    PPP_PP_H4_COL,
+    PPP_STATUS_COL,
+    PROTEIN_COL,
+    SOMASCAN_ASSAY_COL,
+    SOMASCAN_CIS_PQTL_COL,
+    ST29_CONFIDENCE_TIER_COL,
+    UNIPROT_COL,
 )
 from mecfs_bio.constants.protein_coloc_constants import (
     DISPLAY_ASSAY_ID_COL,
@@ -441,6 +460,18 @@ def define_env(env: MacrosPlugin) -> None:
             precision=precision,
             caption=PROTEIN_COLOC_RESULTS_TABLE_CAPTION,
             hidden_columns=[DISPLAY_LEAD_VARIANT_COL],
+        )
+
+    @env.macro
+    def cross_platform_coloc_table(
+        src: str, id: str, page_size: int = 20, precision: int = 4
+    ) -> str:
+        return data_table(
+            src=src,
+            id=id,
+            page_size=page_size,
+            precision=precision,
+            caption=CROSS_PLATFORM_COLOC_TABLE_CAPTION,
         )
 
     @env.macro
@@ -892,6 +923,27 @@ SUSIE_POLYFUN_VARIANT_DETAIL_TABLE_CAPTION = _columns_caption(
 LDSC_DIAGNOSTIC_PLOT_CAPTION = "LDSC diagnostic plot.  Genetic variants are binned by LD Score.  For each bin, we plot the mean LD score of variants in the bin (x axis) against Wald chi squared statistic (y axis 1) and scaled Wald chi squared statistic (y axis 2). Each plotted bin includes error bars indicating the standard error of bin chi squared mean. We also plot the LDSC regression line (solid) and the line corresponding to chi squared =1 (dashed).  If the LDSC model fits the data perfectly, we should expect that the intercept of the regression line is at chi squared=1"
 
 
+CROSS_PLATFORM_COLOC_TABLE_CAPTION = _columns_caption(
+    {
+        LOCUS_COL: "Genomic interval at which colocalization is run",
+        PROTEIN_COL: "Symbol of protein being colocalized",
+        UNIPROT_COL: "ID of protein being colocalized",
+        OLINK_ASSAY_COL: "ID of the Olink assay for the protein",
+        SOMASCAN_ASSAY_COL: "ID of the SomaScan assay for the protein",
+        PPP_PP_H4_COL: "PPP Olink posterior probability of colocalization",
+        DECODE_PP_H4_COL: "SomaScan deCODE posterior probability of colocalization",
+        PPP_STATUS_COL: "Indicates whether the PPP Olink study measured this protein and, if so, whether the resulting proteomic GWAS had a hit at this locus",
+        DECODE_STATUS_COL: "Indicates whether the deCODE SomaScan study measured this protein and, if so, whether the resulting proteomic GWAS had a hit at this locus",
+        PPP_HM3_MAX_MLOG10P_COL: "Strongest p value of a hapmap3 variant at the locus in the PPP Olink GWAS",
+        DECODE_HM3_MAX_MLOG10P_COL: "Strongest p value of a hapmap3 variant at the locus in the deCode SomaScan GWAS",
+        OLINK_CIS_PQTL_COL: "Indicates whether the PPP Olink proteomic GWAS had a cis-PQTL.  Note that this column does not depend on the locus, and is instead a global property of the totemic GWAS.  Having a cis-pQTL provides confidence that the assay measured the right protein",
+        SOMASCAN_CIS_PQTL_COL: "Indicates whether the deCODE SomaScan proteomic GWAS had a cis-PQTL.  Note that this column does not depend on the locus, and is instead a global property of the totemic GWAS.  Having a cis-pQTL provides confidence that the assay measured the right protein",
+        OLINK_SOMASCAN_CORR_COL: "Spearman correlation between measured values of the Olink and SomaScan assays reported by Eldjarn et al.  This measure is derived from 1,514 Icelanders whose protein levels were measured with both assays",
+        ST29_CONFIDENCE_TIER_COL: "Confidence tier assigned by Eldjarn et al. to this protein.  Based on correlation and the presence of cis-pQTLs",
+    },
+    sep=".",
+)
+
 PROTEIN_COLOC_RESULTS_TABLE_CAPTION = (
     "Results of colocalization analysis. "
     + _columns_caption(
@@ -913,3 +965,5 @@ PROTEIN_COLOC_RESULTS_TABLE_CAPTION = (
     )
     + "."
 )
+
+CROSS_PLATFORM_PROTEIN_COLOC_TABLE_CAPTION = ""

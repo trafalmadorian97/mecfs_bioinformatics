@@ -107,7 +107,11 @@ from mecfs_bio.build_system.task.pipes.rename_col_pipe import RenameColPipe
 from mecfs_bio.build_system.task.pipes.select_pipe import SelectColPipe
 from mecfs_bio.build_system.task.pipes.sort_pipe import SortPipe
 from mecfs_bio.build_system.task.pipes.uniquepipe import UniquePipe
-from mecfs_bio.constants.cross_study_protein_constants import PAIR_UNIPROT_COL
+from mecfs_bio.constants.cross_study_protein_constants import (
+    DECODE_HM3_MAX_MLOG10P_COL,
+    PAIR_UNIPROT_COL,
+    PPP_HM3_MAX_MLOG10P_COL,
+)
 from mecfs_bio.constants.genomic_coordinate_constants import GenomeBuild
 from mecfs_bio.constants.hgnc_constants import HGNC_SYMBOL_COL, HGNC_UNIPROT_ID_COL
 from mecfs_bio.constants.protein_coloc_constants import (
@@ -140,8 +144,6 @@ OLINK_SOMASCAN_CORR_COL = "olink_somascan_corr"
 ST29_CONFIDENCE_TIER_COL = "st29_confidence_tier"
 OLINK_CIS_PQTL_COL = "olink_cis_pqtl"
 SOMASCAN_CIS_PQTL_COL = "somascan_cis_pqtl"
-PPP_HM3_MAX_MLOG10P_COL = "ppp_hm3_max_mlog10p"
-DECODE_HM3_MAX_MLOG10P_COL = "decode_hm3_max_mlog10p"
 
 NO_PQTL_IN_WINDOW = "no_pqtl_in_window"
 NOT_MEASURED = "not_measured"
