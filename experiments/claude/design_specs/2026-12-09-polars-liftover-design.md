@@ -23,19 +23,30 @@ or `gwaslab_transform_sumstats.py`. There are about 15 call sites, for example
   gwaslab Sumstats asset: a pandas round trip, chromosome-name normalization, status-code
   bookkeeping, and a `basic_check` that usually comes along with it.
 
+**Overlapping blocks do not occur in these chains.** The best-disjoint-cover step handles source
+positions covered by more than one block ("multi-hit"). Measured on gwaslab's bundled copies
+(2026-12-09), neither chain has any overlapping blocks on the source side:
+
+| Chain | Ungapped blocks | Overlapping source blocks |
+|-------|-----------------|---------------------------|
+| `hg19ToHg38` | 53,950 | 0 |
+| `hg38ToHg19` | 185,795 | 0 |
+
+UCSC liftOver chains are derived from alignment nets, which place each source base in at most one
+block. So with these chains every source base has at most one target, and gwaslab's multi-hit
+handling never triggers. This design asserts that invariant instead of handling multi-hits (see
+[ChainSegmentsTask](#2-chainsegmentstask-chain--block-table-cached)).
+
 **Behaviours we would rather choose than inherit:**
 
-1. **Multi-hit positions are resolved silently.** A source position covered by more than one chain
-   block is lifted with the highest-scoring block, with no flag ("Multi-hit is not treated as a
-   failure").
-2. **Alleles are not complemented on reverse-strand mappings.** `liftover_df` computes a strand
+1. **Alleles are not complemented on reverse-strand mappings.** `liftover_df` computes a strand
    column; gwaslab drops it before returning. SNVs in inverted segments keep source-strand alleles.
    Later reference harmonization repairs non-palindromic SNVs, but palindromic ones can only be
    resolved by panel frequency, or are dropped.
-3. **Indels are lifted by their start position only.** An indel whose span crosses a block
+2. **Indels are lifted by their start position only.** An indel whose span crosses a block
    boundary, or a gap in the target, is not detected. On a reverse-strand block the VCF anchor base
    is on the wrong side.
-4. **Original coordinates are discarded.** A lifted table no longer knows where its rows came from.
+3. **Original coordinates are discarded.** A lifted table no longer knows where its rows came from.
    Recovering native coordinates later then needs a second liftover in the opposite direction,
    which is not guaranteed to round-trip.
 
@@ -43,6 +54,9 @@ or `gwaslab_transform_sumstats.py`. There are about 15 call sites, for example
 
 - A pure-polars liftover **function** and a thin **Task** that works on any dataframe asset with
   chromosome / position / allele columns. No gwaslab, no pandas.
+- **Bounded memory.** The Task must work on summary statistics too large to fit in the 16 GB
+  budget. Peak memory scales with the largest single chromosome, not with the whole table (see
+  [Memory](#memory-one-chromosome-at-a-time)).
 - Explicit, per-row **status** for every non-trivial outcome. Default output keeps only cleanly
   mapped rows, and logs counts per status.
 - **Keeps all input columns** and adds the source coordinates as columns.
@@ -54,9 +68,11 @@ or `gwaslab_transform_sumstats.py`. There are about 15 call sites, for example
 
 Non-goals:
 
-- Reference-allele checking. `GenomeReferenceHarmonizationTask` is the one harmonizer; the pattern
-  is liftover → harmonize.
-- Non-human assemblies, and hg18.
+- Reference-allele checking, and any use of a FASTA. `GenomeReferenceHarmonizationTask` is the one
+  harmonizer; the pattern is liftover → harmonize.
+- Normalizing raw tables (chromosome strings, `chr` prefixes). The input must already use the
+  repo's coding; see [Future work](#future-work).
+- Non-human assemblies, hg18, and T2T-CHM13 for now.
 - Lifting intervals (BED regions). Possible later; v1 lifts point variants.
 - Migrating existing gwaslab liftover assets (see [Rollout](#rollout)).
 
@@ -66,10 +82,12 @@ Non-goals:
 
 | Piece | Layer |
 |-------|-------|
-| Chain parsing, segment index, liftover function, statuses | `mecfs_bio/build_system/liftover/` (pure functions) |
+| Chain parsing, liftover function, statuses | `mecfs_bio/build_system/liftover/` (pure functions) |
 | `ChainSegmentsTask`, `LiftoverTask` | `mecfs_bio/build_system/task/liftover/` |
-| `Literal` vocabularies (build names, statuses) and output column names | `mecfs_bio/constants/liftover_constants.py` |
+| `Literal` vocabularies (statuses) and output column names | `mecfs_bio/constants/liftover_constants.py` |
 | Chain URLs + md5s, the instantiated chain Tasks | `mecfs_bio/assets/reference_data/liftover_chains/` |
+
+Build names reuse the existing `GenomeBuild` literal ("19" / "38").
 
 ### 1. Chain acquisition
 
@@ -88,9 +106,9 @@ chrM and contig naming). v1 supports chromosomes 1–22 and X only. MT/Y and oth
 `unsupported_chrom`. Chromosomes use the repo's numeric coding (X = 23) on both input and output.
 Chain names are mapped at parse time.
 
-### 2. `ChainSegmentsTask`: chain → segment index (cached)
+### 2. `ChainSegmentsTask`: chain → block table (cached)
 
-Parses the gzipped chain once, into a parquet with one row per ungapped alignment block:
+Parses the gzipped chain once, into a parquet FileAsset with one row per ungapped alignment block:
 
 | Column | Meaning |
 |--------|---------|
@@ -101,35 +119,48 @@ Parses the gzipped chain once, into a parquet with one row per ungapped alignmen
 | `reverse` | bool, from the chain header's qStrand |
 | `chain_id`, `chain_score` | From the header |
 
-Plus a second, derived table, the **disjoint cover**: non-overlapping source intervals, each
-pointing at the best-scoring block, with `n_covering_blocks`. Building it needs an event sweep with
-a heap over ~10^5–10^6 blocks; it runs once, so a Python loop is acceptable. Keeping
-`n_covering_blocks` is the difference from `sumstats_liftover`: multi-hit becomes visible instead
-of being resolved silently.
+The parse is a pure function `parse_chain(path) -> ChainSegments` (an `@frozen` attrs wrapper of
+the polars frame). Assert the invariants in `__attrs_post_init__`:
 
-Write both with `dataframe_output.write_parquet_table`, as a DirectoryAsset with two files.
+- every block has positive length;
+- **blocks are disjoint on the source, per chromosome**, across all chains, not only within one.
 
-The parse is a pure function `parse_chain(path) -> ChainSegments` (an `@frozen` attrs pair of
-polars frames). Assert the invariants in `__attrs_post_init__`: blocks have positive length,
-blocks in one chain are sorted and non-overlapping on the source, and cover intervals are disjoint.
+The second invariant holds for both UCSC chains (measured above). It is what lets the lookup return
+exactly one block per position. A future chain that violates it fails at parse time. Multi-hit
+handling would then be designed against real data, rather than carried as untested code now.
+
+Not every source base maps to the same chromosome. Measured on the bundled chains, source bases on
+primary chromosomes 1–22, X and Y:
+
+| Chain | To a non-primary contig | To another primary chromosome |
+|-------|-------------------------|-------------------------------|
+| `hg19ToHg38` | 1.30 Mb | 0.19 Mb |
+| `hg38ToHg19` | 4.30 Mb | 3.39 Mb |
+
+These rows get status `cross_chrom` (below).
 
 ### 3. The liftover function
 
 ```python
 def liftover_variants(
-    variants: pl.LazyFrame,
+    variants: pl.DataFrame,
     segments: ChainSegments,
     columns: LiftoverColumns,       # chrom/pos/ea/nea column names; defaults = GWASLAB_* constants
     options: LiftoverOptions,
-) -> pl.LazyFrame
+) -> pl.DataFrame
 ```
+
+The function is eager: it lifts an in-memory frame. Small callers (AlphaGenome [A], a few thousand
+credible-set variants) call it directly. `LiftoverTask` feeds it one chromosome at a time, which
+is how memory stays bounded. Output row order matches input order.
 
 Input positions are 1-based (VCF/GWAS convention). Algorithm, all in polars expressions:
 
 1. `pos0 = pos - 1`. Variant span: `[pos0, pos0 + len(NEA))` for the reference-allele span. This
    is a heuristic when the input is not REF-oriented; see "Indel spans" below.
-2. **Start lookup:** `join_asof` (strategy `backward`, `by=src_chrom`) of `pos0` against the cover's
-   `src_start`. The match is valid only if `pos0 < src_end`; otherwise `unmapped`.
+2. **Start lookup:** `join_asof` (strategy `backward`, `by=src_chrom`) of `pos0` against the blocks'
+   `src_start`. The match is valid only if `pos0 < src_end`; otherwise `unmapped`. Disjointness
+   guarantees the match is the only covering block.
 3. **End lookup** (multi-base spans only): the same for the span's last base. Then require the same
    block, or else `span_broken`.
 4. **Map:**
@@ -149,9 +180,8 @@ Input positions are 1-based (VCF/GWAS convention). Algorithm, all in polars expr
    3. `span_broken`
    4. `cross_chrom`: the target chromosome differs from the source chromosome, including primary →
       alt/random contig
-   5. `multi_hit`: `n_covering_blocks > 1` at the start or end
-   6. `reverse_strand_indel`
-   7. `mapped`
+   5. `reverse_strand_indel`
+   6. `mapped`
 
    `cross_chrom` is a separate status rather than folded into `unmapped`, because real
    chromosome-changing mappings exist and are worth counting.
@@ -169,11 +199,11 @@ Input positions are 1-based (VCF/GWAS convention). Algorithm, all in polars expr
 `LiftoverOptions`:
 
 - `keep_failed: bool = False`. When False, only `mapped` rows are emitted, and the status column is
-  dropped.
-- `allow_multi_hit: bool = False`. When True, multi-hit rows are lifted with the best-scoring block
-  and given status `mapped`, which reproduces gwaslab and UCSC default behaviour (useful for
-  validation).
-- `allow_cross_chrom: bool = False`.
+  dropped. When True, every row is emitted with its status, in the same single output file.
+- `allow_cross_chrom: bool = False`. When True, `cross_chrom` rows to another *primary* chromosome
+  are lifted and given status `mapped`; rows to non-primary contigs stay `cross_chrom`, since the
+  repo's numeric coding cannot represent them.
+- `min_mapped_fraction: float = 0.99`, used by the Task (below).
 
 **Indel spans.** The span uses len(NEA). For a REF-oriented table that is the REF span. For a table
 not yet harmonized, EA may be the reference allele, so the span is checked with max(len(EA),
@@ -185,17 +215,45 @@ necessary, never less. The difference is negligible and documented.
 `LiftoverTask.create(asset_id, source_task, chain_task, columns=..., options=...)`:
 
 - **Input:** read with `scan_dataframe_asset`.
-- **Meta:** derived from the source task's meta (trait, project, sub_dir). The build field is set to
-  the chain's target build. Assert that the source meta's build (where the meta type carries one)
-  equals the chain's source build, so a b37 table can't go through `hg38ToHg19`.
-- **Output:** parquet via `dataframe_output.write_parquet_table`, with a `read_spec`.
-- **Execute** reads as: fetch inputs → `liftover_variants` → log status counts → assert the mapped
-  fraction ≥ `options.min_mapped_fraction` (default 0.99, a cheap guard against a wrong chain
-  direction or build) → write.
-- **Memory:** the segment index is small (about tens of MB). The variant table streams through a
-  lazy plan. `join_asof` needs sorted input per chromosome, so the plan sorts by (chrom, pos);
-  check peak memory on a ~10M-row table during validation. If needed, process one chromosome at a
-  time, as the harmonizer does.
+- **Build check, always.** `create()` asserts that the source meta carries a genome build and that
+  it equals the chain's source build, so a b37 table can't go through `hg38ToHg19`.
+  `FilteredGWASDataMeta` and `GWASSummaryFileMeta` have `genome_build: GenomeBuild | None`, so a
+  source with `genome_build=None` is refused, as is any meta type without the field. When an asset
+  that needs liftover lacks a build, set it in that asset's meta; if its meta type has no build
+  field, add one.
+- **Input coding check.** The chrom and pos columns must be integer-typed. The repo has no
+  normalization pipe yet (see [Future work](#future-work)), so a raw table with string chromosomes
+  fails here with a clear message rather than mapping to nothing.
+- **Meta:** derived from the source task's meta (trait, project, sub_dir), with `genome_build` set
+  to the chain's target build.
+- **Output:** a single parquet FileAsset, with a `read_spec`. When `keep_failed=True`, failed rows
+  are in the same file, marked by `LIFTOVER_STATUS`. There is no side file.
+- **Execute** reads as: split the input by chromosome → lift each chromosome → append to the output
+  → log status counts → assert the mapped fraction ≥ `options.min_mapped_fraction` (a cheap guard
+  against a wrong chain direction or build).
+
+#### Memory: one chromosome at a time
+
+Two ways to meet the bounded-memory goal:
+
+- **(a) One lazy plan**, trusting polars not to materialize large intermediates. `join_asof` needs
+  both sides sorted, and whether a sort or an as-of join streams depends on the polars version and
+  engine. A plan that fits today could silently materialize after an upgrade.
+- **(b) One chromosome at a time.** This is the chosen design. Peak memory is bounded by the largest
+  chromosome, about 8% of rows (chromosome 1 or 2), whatever polars does internally. A 150M-row
+  table still has only ~12M rows on its largest chromosome. The harmonizer already works this way.
+
+Steps:
+
+1. **Split.** One streaming pass (`sink_parquet` from the lazy scan) writes the input to
+   per-chromosome scratch parquet files. A text input is parsed once, not once per chromosome, and
+   a parquet input not sorted by chromosome is read once.
+2. **Lift.** For each chromosome: read its scratch file eagerly, then `liftover_variants`.
+3. **Append.** Write each lifted chunk to one `pyarrow.parquet.ParquetWriter`, as one or more row
+   groups per chromosome. `dataframe_output.write_parquet_table` takes a whole `pyarrow.Table`, so
+   it can't be used here. Pass the writer the same encoding settings through
+   `dataframe_output.parquet_encoding`.
+4. **Status counts.** Accumulate per chromosome; delete each chunk before the next.
 
 ### Typical chains
 
@@ -205,39 +263,41 @@ hg38 native table ──LiftoverTask(hg38ToHg19)──► b37 table (+ LIFTOVER_
                                                    └─► rsID join / LDSC / SuSiE …
 ```
 
-A raw table that gwaslab would normally standardize first (chromosome strings, `chr` prefixes) needs
-a normalization pipe before `LiftoverTask`. Reuse an existing pipe from `build_system/task/pipes/`
-if one fits.
+The input must already be in the repo's coding: numeric chromosomes with X = 23, 1-based integer
+positions. Today that means it has passed through gwaslab or an existing pipe.
 
 ## Validation (first implementation step)
 
 An experiment script, `experiments/claude/liftover/validate_polars_liftover.py`, with output teed to
 `experiments/claude/logs/`. It asserts its conclusions:
 
-1. **Chain identity:** the md5 of the downloaded chains equals gwaslab's bundled copies.
+1. **Chain identity:** the md5 of the downloaded chains equals gwaslab's bundled copies, and
+   `parse_chain` accepts both (the disjointness invariant holds).
 2. **Against UCSC `liftOver`** (bioconda `ucsc-liftover`, added to the pixi environment or run as a
-   one-off `pixi exec`): lift the full DecodeME GWAS-1 hg38 table to hg19 both ways. Compare with
-   `allow_multi_hit=True`, which matches liftOver's default single-best behaviour. Use
-   `liftOver -multiple` to confirm that our `multi_hit` set equals liftOver's set of positions with
-   more than one output. Assert:
+   one-off `pixi exec`): lift the full DecodeME GWAS-1 hg38 table to hg19 both ways. Assert:
    - positions are identical for 100% of SNVs mapped by both (any difference is a bug);
-   - the set of unmapped positions is identical.
+   - the set of unmapped positions is identical;
+   - `liftOver -multiple` produces no position with more than one output, an independent check of
+     the disjointness measurement.
 3. **Against the existing gwaslab asset** `DECODE_ME_GWAS_1_LIFTOVER_TO_37_PARQUET`: join on the
    variant key. Assert positions agree for all rows both map, and that every row only one side keeps
    is in an explained category:
-   - multi-hit;
    - cross-chromosome;
    - `span_broken` / `reverse_strand_indel` indels;
    - gwaslab basic-check removals.
 
    Report counts per category.
 4. **Reverse-strand SNVs:** count them, and check after hg19 FASTA lookup that our complemented
-   alleles match the reference where gwaslab's uncomplemented ones do not. This quantifies problem 2.
+   alleles match the reference where gwaslab's uncomplemented ones do not. This quantifies problem 1.
+   (The FASTA is used only here, in validation, never by the Task.)
 5. **Round trip:** hg38 → hg19 → hg38 on DecodeME. Report the fraction that returns to the
    original position. This tells whether "lift back" is ever safe, and justifies carrying source
    coordinates instead.
-6. **Performance:** wall time and peak RSS for the DecodeME table, for this implementation and for
-   the gwaslab path (`GWASLabCreateSumstatsTask` with `liftover_to`), on the same machine.
+6. **Performance and memory:** wall time and peak RSS for the DecodeME table, for this
+   implementation and for the gwaslab path (`GWASLabCreateSumstatsTask` with `liftover_to`), on
+   the same machine. Assert that `LiftoverTask`'s peak RSS is well below the in-memory size of the
+   full table (`estimated_size()` of the collected frame). That shows the whole table is never
+   materialized, which is the property that matters for tables larger than 16 GB.
 
 ## Testing
 
@@ -248,11 +308,13 @@ fixture can be a few lines:
 - a reverse block: position arithmetic and SNV allele complement; an indel becomes
   `reverse_strand_indel`;
 - a gap between blocks gives `unmapped`; an indel across the gap gives `span_broken`;
-- two chains covering the same source interval give `multi_hit`; with `allow_multi_hit` the higher
-  score wins;
+- two chains overlapping on the source fail `parse_chain`'s disjointness invariant;
 - target on another chromosome gives `cross_chrom`;
-- `keep_failed=False` drops failed rows and keeps every input column;
-- Task-level: the build-mismatch assertion, and the `min_mapped_fraction` guard.
+- `keep_failed=False` drops failed rows and keeps every input column; output order matches input
+  order;
+- Task-level: a source on several chromosomes gives the same rows as lifting each chromosome by hand;
+  the build assertion refuses both a mismatched build and `genome_build=None`; string chromosomes are
+  refused; the `min_mapped_fraction` guard.
 
 The heavy comparisons (UCSC `liftOver`, gwaslab) live only in the validation script, not in CI.
 
@@ -260,11 +322,11 @@ The heavy comparisons (UCSC `liftOver`, gwaslab) live only in the validation scr
 
 - **New pipelines only, at first.** The first consumer is AlphaGenome step [A] (b37 → hg38 of
   credible-set variants).
-- **Existing gwaslab liftover assets stay as they are.** Swapping one changes its output (multi-hits
-  and reverse-strand indels dropped, SNV alleles complemented). Code changes don't invalidate the
-  build cache, so stored assets would silently drift from what the code produces. Migrate one
-  asset at a time, deliberately, forcing a rebuild of that asset and its dependents, and diff the
-  results.
+- **Existing gwaslab liftover assets stay as they are.** Swapping one changes its output
+  (reverse-strand indels and indels across block boundaries dropped, reverse-strand SNV alleles
+  complemented). Code changes don't invalidate the build cache, so stored assets would silently
+  drift from what the code produces. Migrate one asset at a time, deliberately, forcing a rebuild of
+  that asset and its dependents, and diff the results.
 - **Candidate first migration:** DecodeME hg38 → b37. That would give the DecodeME b37 tables
   (and the SuSiE `filtered_gwas.parquet`) the native hg38 position as `LIFTOVER_SRC_POS`. It needs
   two checks first:
@@ -272,15 +334,24 @@ The heavy comparisons (UCSC `liftOver`, gwaslab) live only in the validation scr
     rsID join (`annovar_37_basic_rsid_assignment`)? `SusieRFinemapTask` writes its full filtered
     GWAS table, but `combined_cs.parquet` keeps only the key columns.
   - **Results:** how much the six DecodeME SuSiE runs change. Expected to be nothing beyond a
-    handful of dropped multi-hit or reverse-strand indel variants, but that must be measured.
+    handful of dropped indels, but that must be measured.
 
-## Open questions
+## Decisions (formerly open questions)
 
-- **Q1.** Should `LiftoverTask` optionally take the target FASTA and drop rows whose lifted REF
-  mismatches? Leaning no: the harmonizer runs next anyway, and keeping liftover FASTA-free keeps it
+- **No FASTA in liftover.** The harmonizer runs next anyway; keeping liftover FASTA-free keeps it
   fast and simple.
-- **Q2.** Should non-mapped rows be written to a side file (a DirectoryAsset with `lifted.parquet`
-  plus `failed.parquet`) instead of the `keep_failed` flag? That would make the failures
-  inspectable without a second run.
-- **Q3.** A GRCh37 ↔ T2T-CHM13 chain (AG2 mentions T2T in places). Not needed now; the design
-  supports it by adding a chain asset.
+- **No side file for failed rows.** The Task produces a single parquet FileAsset; `keep_failed=True`
+  puts failed rows in it with their status.
+- **No T2T-CHM13 chain for now.** It would be a new chain asset, and `parse_chain`'s disjointness
+  invariant would check it.
+
+## Future work
+
+Not part of this work:
+
+- **A normalization pipe** for raw tables: chromosome strings and `chr` prefixes to the numeric
+  coding (X = 23), Y/MT handling, allele case, integer positions. Together with this liftover and
+  `GenomeReferenceHarmonizationTask`, it would cover what gwaslab's `basic_check` and liftover
+  provide today, and remove most of the repo's dependence on gwaslab for sumstats processing.
+- A T2T-CHM13 chain.
+- Interval (BED region) liftover.

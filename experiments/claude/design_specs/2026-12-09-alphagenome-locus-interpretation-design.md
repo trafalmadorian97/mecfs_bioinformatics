@@ -136,7 +136,7 @@ Produces the hg38, REF/ALT-oriented variant set to score.
   - it then matches exactly one hg38 row;
   - REF matches the hg38 FASTA.
 
-  A credible-set variant with status `multi_hit`, `span_broken` or `reverse_strand_indel` is a
+  A credible-set variant with status `cross_chrom`, `span_broken` or `reverse_strand_indel` is a
   real edge case. Report it by name in the error rather than silently dropping it; if one occurs in
   practice, decide then whether to allow it explicitly. Background variants that fail to lift or
   match may be dropped, but log the count per status. The hg38 sumstats Task is a parameter of
