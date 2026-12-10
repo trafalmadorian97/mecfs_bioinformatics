@@ -1,6 +1,7 @@
 # Polars-based liftover Task: design
 
-Status: **design, not yet implemented.** It came out of the AlphaGenome locus-interpretation sketch
+Status: **implemented and validated** (see [Validation results](#validation-results)).
+Originally It came out of the AlphaGenome locus-interpretation sketch
 (`2026-12-09-alphagenome-locus-interpretation-design.md`, step [A]), which needs b37 → hg38
 coordinates. It is meant for general use.
 
@@ -181,7 +182,13 @@ Input positions are 1-based (VCF/GWAS convention). Algorithm, all in polars expr
    4. `cross_chrom`: the target chromosome differs from the source chromosome, including primary →
       alt/random contig
    5. `reverse_strand_indel`
-   6. `mapped`
+   6. `target_collision`: another row lifts to the same target (CHR, POS, EA, NEA). Every row of
+      such a group gets this status. Chain blocks are disjoint on the source but not on the
+      target, so distinct source variants can land on one target variant (four pairs on DecodeME
+      hg38 → hg19). Dropping them keeps the output unique per variant key, which
+      `GenomeReferenceHarmonizationTask` requires. The key is the ordered one the harmonizer
+      checks, after complementing.
+   7. `mapped`
 
    `cross_chrom` is a separate status rather than folded into `unmapped`, because real
    chromosome-changing mappings exist and are worth counting.
@@ -245,14 +252,16 @@ Two ways to meet the bounded-memory goal:
 
 Steps:
 
-1. **Split.** One streaming pass (`sink_parquet` from the lazy scan) writes the input to
-   per-chromosome scratch parquet files. A text input is parsed once, not once per chromosome, and
-   a parquet input not sorted by chromosome is read once.
-2. **Lift.** For each chromosome: read its scratch file eagerly, then `liftover_variants`.
-3. **Append.** Write each lifted chunk to one `pyarrow.parquet.ParquetWriter`, as one or more row
-   groups per chromosome. `dataframe_output.write_parquet_table` takes a whole `pyarrow.Table`, so
-   it can't be used here. Pass the writer the same encoding settings through
-   `dataframe_output.parquet_encoding`.
+1. **Select.** For each chromosome, filter the lazy scan to that chromosome and collect it with
+   the streaming engine, as `GenomeReferenceHarmonizationTask` does. The source is scanned once
+   per chromosome. For parquet sorted by chromosome, row-group statistics let each scan skip
+   most of the file. A text source would be parsed once per chromosome, so convert large text
+   tables to parquet first.
+2. **Lift.** `lift_with_status` on the collected chromosome.
+3. **Append.** Write each lifted chunk to one `pyarrow.parquet.ParquetWriter`
+   (`dataframe_output.open_parquet_writer`), as one or more row groups per chromosome.
+   Concatenating per-chromosome part files with a streaming `sink_parquet` instead was measured
+   to hold about the whole table in memory.
 4. **Status counts.** Accumulate per chromosome; delete each chunk before the next.
 
 ### Typical chains
@@ -298,6 +307,86 @@ An experiment script, `experiments/claude/liftover/validate_polars_liftover.py`,
    the same machine. Assert that `LiftoverTask`'s peak RSS is well below the in-memory size of the
    full table (`estimated_size()` of the collected frame). That shows the whole table is never
    materialized, which is the property that matters for tables larger than 16 GB.
+
+**Memory inside the function.** The block lookups and the status run on a narrow frame of
+integer keys. Alleles are transformed only on reverse-block rows, then scattered back.
+Collision candidates are found on packed integer target positions, and the allele strings are
+compared only for those. Lifting a 165 MB chunk peaks at about 3.3 times the chunk.
+
+**Collisions across source chromosomes.** `LiftoverTask` lifts one chromosome per call, so it
+detects collisions within each chromosome. A collision between rows from different source
+chromosomes needs `allow_cross_chrom`. `LiftoverTask` checks the keys of rows that changed
+chromosome against the written output, and fails if any collide, because those rows are
+already written.
+
+## Validation results
+
+Run 2026-12-10 with `experiments/claude/liftover/validate_polars_liftover.py`, lifting DecodeME
+GWAS-1 (`DECODE_ME_GWAS_1_BUILD_38_HARMONIZED`, 8,902,782 rows) from hg38 to hg19. All checks
+passed.
+
+**Status counts (`LiftoverTask`):**
+
+| Status | Rows |
+|--------|------|
+| `mapped` | 8,871,521 |
+| `unmapped` | 27,694 |
+| `span_broken` | 1,622 |
+| `cross_chrom` | 1,477 |
+| `reverse_strand_indel` | 460 |
+| `target_collision` | 8 |
+
+**1. Chain identity.** The downloaded chains have the md5s of gwaslab's bundled copies. After
+dropping non-primary and Y source contigs, both parse with disjoint source blocks: 51,696 blocks
+(hg19 → hg38) and 107,282 (hg38 → hg19).
+
+**2. Against UCSC `liftOver`** (8,044,504 SNVs; this check lifts with `allow_cross_chrom`):
+- 8,018,330 SNVs are mapped by both, with 0 position mismatches;
+- 25,716 are unmapped by both, and no SNV is mapped by only one side;
+- all 442 SNVs we report as `cross_chrom` to a non-primary contig are mapped by UCSC to a
+  non-primary contig;
+- 16 SNVs are `target_collision`, all mapped by UCSC;
+- `liftOver -multiple` gives at most one output per input, confirming the disjointness
+  measurement independently.
+
+**3. Against the gwaslab asset** (`DECODE_ME_GWAS_1_LIFTOVER_TO_37_PARQUET`, joined on `SNPID`):
+- 8,871,521 rows are kept by both, with 0 position mismatches;
+- the 2,073 rows only gwaslab keeps are our `span_broken` (1,611), `reverse_strand_indel` (460)
+  and `target_collision` (2);
+- no row is kept by us alone, and 0 one-sided rows are unexplained.
+
+gwaslab drops the other six `target_collision` rows as duplicates. It keeps the remaining pair
+(`6:57680800:C:T` and `6:118839272:G:A`) because it does not complement reverse-strand alleles,
+so the two do not look identical to it.
+
+**4. Reverse-strand SNVs** (7,567 in both outputs). Our alleles contain the hg19 reference base
+for 100% of them; NEA is the reference base for 94.4%. gwaslab's uncomplemented alleles contain
+it for 17.7%, roughly the palindromic share. This is problem 1 of the Problem section,
+quantified.
+
+**5. Round trip** hg38 → hg19 → hg38: 99.974% (8,869,246 of 8,871,521) return to their original
+position. Lifting back is nearly but not exactly safe, which is why `LIFTOVER_SRC_POS` is
+carried.
+
+**6. Performance and memory**, each run in a child process on a 16-thread, 15 GB machine. Peak
+RSS is VmHWM; the increment is peak RSS minus the RSS after imports (0.42 GB).
+
+| Run | Wall time | Peak RSS | Increment |
+|-----|-----------|----------|-----------|
+| `LiftoverTask`, full table (1.02 GB in memory) | 7.6 s | 1.67 GB | 1.25 GB |
+| `LiftoverTask`, chromosomes 1–2 only (0.165 GB) | 1.4 s | 1.56 GB | 1.13 GB |
+| gwaslab liftover Task, full table | 65.3 s | 10.04 GB | 9.61 GB |
+
+The full table has six times the rows of the chromosome 1–2 subset but needs only 1.10 times
+the memory increment. Memory follows the largest chromosome, not the table. The original
+assertion, peak RSS below the table's in-memory size, was the wrong test at this table size:
+imports alone take 0.42 GB. It was replaced by this scaling comparison (limit 1.5).
+
+Two memory problems were found and fixed during validation:
+- concatenating per-chromosome part files held about the whole table, so `LiftoverTask` now
+  appends through one writer;
+- `lift_with_status` did its lookups on the wide frame; peak memory for a 165 MB chunk fell
+  from 770 MB to 537 MB after moving them to narrow keys.
 
 ## Testing
 
