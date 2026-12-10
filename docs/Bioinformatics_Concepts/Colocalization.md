@@ -645,7 +645,7 @@ $$
 Let us discuss these quantities one by one.
 
 
-First is $\pi_1,\pi_2 $.  These can be understood as fine-mapping posteriors under the single causal variant assumption. That is, $\pi_1(i)$ is the probability given the data and under the assumption that trait 1 has exactly 1 causal variant, that variant $i$ is causal. We have
+First is $\pi_1,\pi_2$.  These can be understood as fine-mapping posteriors under the single causal variant assumption. That is, $\pi_1(i)$ is the probability given the data and under the assumption that trait 1 has exactly 1 causal variant, that variant $i$ is causal. We have
 
 
 $$
