@@ -117,8 +117,9 @@ class LiftoverOptions:
 
 
 def assert_liftover_input_schema(schema: pl.Schema, columns: LiftoverColumns) -> None:
-    """The four variant columns are present, chrom and pos are integers, and the table has
-    not been lifted already (no liftover output columns)."""
+    """The four variant columns are present, chrom and pos are integers, the alleles are
+    strings (String, or Categorical as in gwaslab dumps), and the table has not been lifted
+    already (no liftover output columns)."""
     for name in (columns.chrom, columns.pos, columns.ea, columns.nea):
         assert name in schema, f"liftover input lacks column {name}: {schema.names()}"
     for name in (columns.chrom, columns.pos):
@@ -126,6 +127,10 @@ def assert_liftover_input_schema(schema: pl.Schema, columns: LiftoverColumns) ->
             f"liftover input column {name} must be integer-coded (chromosomes 1-22, X = 23), "
             f"got {schema[name]}"
         )
+    for name in (columns.ea, columns.nea):
+        assert schema[name] in (pl.String, pl.Categorical) or isinstance(
+            schema[name], pl.Enum
+        ), f"liftover input allele column {name} must be strings, got {schema[name]}"
     already = [name for name in LIFTOVER_ADDED_COLUMNS if name in schema]
     assert not already, (
         f"liftover input already has liftover columns {already}; lifting again would "
@@ -142,10 +147,12 @@ def lift_with_status(
     """
     Every input row, in input order, with all input columns plus LIFTOVER_SRC_CHROM,
     LIFTOVER_SRC_POS (the input chrom and pos), LIFTOVER_REVERSE and LIFTOVER_STATUS.
-    Chrom and pos hold target coordinates for mapped rows and are null otherwise. Rows may
-    arrive in any order: the lookups sort internally and the input order is restored.
+    Chrom and pos hold target coordinates for mapped rows and are null otherwise. Allele
+    columns are returned as String. Rows may arrive in any order: the lookups sort internally
+    and the input order is restored.
     """
     assert_liftover_input_schema(variants.schema, columns)
+    variants = variants.with_columns(pl.col(columns.ea, columns.nea).cast(pl.String))
     _assert_variant_values(variants, columns)
     # Nested so that each narrow intermediate is released once the next is built.
     targets = _with_status_and_target(
@@ -176,6 +183,45 @@ def liftover_variants(
     """Lift an in-memory variant table; see the module docstring for statuses and arithmetic."""
     return drop_failed_unless_kept(
         lift_with_status(variants, segments, columns, options), options
+    )
+
+
+def mark_target_collisions(
+    lifted: pl.DataFrame, columns: LiftoverColumns
+) -> pl.DataFrame:
+    """
+    Re-check target collisions on rows produced by lift_with_status, possibly from several
+    calls (as LiftoverTask combines rows lifted onto a chromosome from other chromosomes).
+
+    Mapped rows sharing their target (CHR, POS, EA, NEA) with another mapped row become
+    target_collision with null target coordinates. Their complemented alleles are
+    complemented back, so they carry the input alleles, uppercased.
+    """
+    key = [columns.chrom, columns.pos, columns.ea, columns.nea]
+    collided = (pl.col(LIFTOVER_STATUS_COL) == "mapped") & pl.struct(
+        key
+    ).is_duplicated()
+    if not lifted.select(collided.any()).item():
+        return lifted
+    restore = collided & pl.col(LIFTOVER_REVERSE_COL)
+    return lifted.with_columns(
+        pl.when(collided)
+        .then(pl.lit("target_collision", dtype=LIFTOVER_STATUS_DTYPE))
+        .otherwise(pl.col(LIFTOVER_STATUS_COL))
+        .alias(LIFTOVER_STATUS_COL),
+        pl.when(collided)
+        .then(None)
+        .otherwise(pl.col(columns.chrom))
+        .alias(columns.chrom),
+        pl.when(collided).then(None).otherwise(pl.col(columns.pos)).alias(columns.pos),
+        pl.when(restore)
+        .then(reverse_complement_expr(columns.ea))
+        .otherwise(pl.col(columns.ea))
+        .alias(columns.ea),
+        pl.when(restore)
+        .then(reverse_complement_expr(columns.nea))
+        .otherwise(pl.col(columns.nea))
+        .alias(columns.nea),
     )
 
 

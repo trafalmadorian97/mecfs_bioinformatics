@@ -315,9 +315,14 @@ compared only for those. Lifting a 165 MB chunk peaks at about 3.3 times the chu
 
 **Collisions across source chromosomes.** `LiftoverTask` lifts one chromosome per call, so it
 detects collisions within each chromosome. A collision between rows from different source
-chromosomes needs `allow_cross_chrom`. `LiftoverTask` checks the keys of rows that changed
-chromosome against the written output, and fails if any collide, because those rows are
-already written.
+chromosomes is possible only with `allow_cross_chrom`. In that case a first pass collects the
+rows that change chromosome (989 on DecodeME hg38 → hg19). The second pass writes each of them
+with its target chromosome's rows and marks collisions there (`mark_target_collisions`). The
+first pass doubles the lifting time and runs only with `allow_cross_chrom`. On DecodeME with
+`allow_cross_chrom`, 18 rows are `target_collision` and the output is unique per variant key.
+
+**Allele dtype.** Allele columns may be String or Categorical (gwaslab dumps use Categorical).
+They are cast to String, and the output alleles are String.
 
 ## Validation results
 

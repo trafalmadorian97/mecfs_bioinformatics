@@ -17,7 +17,10 @@ from mecfs_bio.build_system.task.liftover.liftover_variants import (
 )
 from mecfs_bio.constants.genomic_coordinate_constants import GenomeBuild
 from mecfs_bio.constants.gwaslab_constants import GWASLAB_CHROM_COL
-from mecfs_bio.constants.liftover_constants import LIFTOVER_STATUS_COL
+from mecfs_bio.constants.liftover_constants import (
+    LIFTOVER_SRC_POS_COL,
+    LIFTOVER_STATUS_COL,
+)
 from test_mecfs_bio.unit.build_system.task.liftover.liftover_fixtures import (
     TOY_CHAIN_TASK,
     TOY_CHAIN_WITH_X,
@@ -111,15 +114,20 @@ def test_keep_failed_keeps_status_column_in_single_file(tmp_path: Path) -> None:
     assert LIFTOVER_STATUS_COL in out.columns
 
 
-def test_cross_chromosome_target_collision_fails(tmp_path: Path) -> None:
-    # chr1 401 lifts to chr2 11 under allow_cross_chrom, as does the native chr2 11: the two
-    # are lifted in different per-chromosome calls, so only the Task can see the collision.
-    with pytest.raises(AssertionError):
-        run_liftover(
-            tmp_path,
-            frame([snv(1, 401), snv(2, 11)]),
-            options=LiftoverOptions(allow_cross_chrom=True),
-        )
+def test_cross_chromosome_target_collision_marks_both_rows(tmp_path: Path) -> None:
+    # chr1 401 lifts to chr2 11 under allow_cross_chrom, as does the native chr2 11. They are
+    # lifted in different per-chromosome calls, so only the Task can see the collision.
+    out = run_liftover(
+        tmp_path,
+        frame([snv(1, 401), snv(2, 11), snv(1, 101)]),
+        options=LiftoverOptions(
+            allow_cross_chrom=True, keep_failed=True, min_mapped_fraction=0.3
+        ),
+    )
+    by_source = dict(
+        zip(out[LIFTOVER_SRC_POS_COL].to_list(), statuses(out), strict=True)
+    )
+    assert by_source == {401: "target_collision", 11: "target_collision", 101: "mapped"}
 
 
 def test_cross_chromosome_lift_without_collision_succeeds(tmp_path: Path) -> None:

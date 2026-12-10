@@ -4,7 +4,9 @@ import pytest
 from mecfs_bio.build_system.task.liftover.liftover_variants import (
     LiftoverColumns,
     LiftoverOptions,
+    lift_with_status,
     liftover_variants,
+    mark_target_collisions,
 )
 from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_BETA_COL,
@@ -153,3 +155,33 @@ def test_target_collision_drops_every_row_of_the_group() -> None:
 def test_same_target_position_with_different_alleles_both_map() -> None:
     out = lift([snv(1, 101, ea="A", nea="G"), snv(1, 601, ea="C", nea="G")])
     assert out[GWASLAB_POS_COL].to_list() == [501, 501]
+
+
+def test_categorical_alleles_are_lifted_as_strings() -> None:
+    # gwaslab-dumped tables store alleles as Categorical
+    variants = frame([snv(1, 301, ea="A", nea="G"), snv(1, 101)]).with_columns(
+        pl.col(GWASLAB_EFFECT_ALLELE_COL, GWASLAB_NON_EFFECT_ALLELE_COL).cast(
+            pl.Categorical
+        )
+    )
+    out = liftover_variants(
+        variants, toy_segments(), LiftoverColumns(), LiftoverOptions()
+    )
+    assert out[GWASLAB_EFFECT_ALLELE_COL].to_list() == ["T", "A"]
+    assert out[GWASLAB_NON_EFFECT_ALLELE_COL].to_list() == ["C", "G"]
+
+
+def test_marking_collisions_across_calls_restores_input_alleles() -> None:
+    # The same reverse-block SNV lifted in two separate calls, as LiftoverTask combines rows
+    # from different source chromosomes; each call alone sees no collision.
+    one = lift_with_status(
+        frame([snv(1, 301, ea="A", nea="G")]),
+        toy_segments(),
+        LiftoverColumns(),
+        LiftoverOptions(),
+    )
+    marked = mark_target_collisions(pl.concat([one, one]), LiftoverColumns())
+    assert statuses(marked) == ["target_collision", "target_collision"]
+    assert marked[GWASLAB_POS_COL].to_list() == [None, None]
+    assert marked[GWASLAB_EFFECT_ALLELE_COL].to_list() == ["A", "A"]
+    assert marked[GWASLAB_NON_EFFECT_ALLELE_COL].to_list() == ["G", "G"]
