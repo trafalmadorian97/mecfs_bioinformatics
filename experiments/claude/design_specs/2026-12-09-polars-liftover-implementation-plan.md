@@ -24,6 +24,10 @@ time, lifts each, writes per-chromosome parts, and concatenates them. This is th
   exit code 0 alone proves nothing.
 - Docstrings: no backticks, no RST. Define dimensions, coordinate conventions (0-based half-open vs
   1-based) and acronyms in docstrings.
+- Docstrings that describe chain-file fields cite the UCSC chain format specification,
+  https://genome.ucsc.edu/goldenPath/help/chain.html. These are the module docstring of
+  `chain_parsing.py`, the `parse_chain` and `ChainSegments` docstrings (which define each block
+  column in terms of the chain fields it comes from), and the `ChainSegmentsTask` docstring.
 - Column names come from constants (`GWASLAB_*_COL`, the new `LIFTOVER_*` constants), never
   literals.
 - Arguments are `@frozen` attrs classes. Cross-field invariants go in `__attrs_post_init__`. No bare
@@ -109,7 +113,8 @@ The inputs or conditions most likely to cause trouble that the spec does not spe
 - Produces, as assets: `UCSC_HG19_TO_HG38_CHAIN`, `UCSC_HG38_TO_HG19_CHAIN` (DownloadFileTask);
   `HG19_TO_HG38_CHAIN_SEGMENTS`, `HG38_TO_HG19_CHAIN_SEGMENTS` (ChainSegmentsTask)
 
-Chain format, for the parser. A header line is
+Chain format, for the parser (specification: https://genome.ucsc.edu/goldenPath/help/chain.html,
+cited in the docstrings per Global Constraints). A header line is
 `chain score tName tSize tStrand tStart tEnd qName qSize qStrand qStart qEnd id`, followed by data
 lines `size dt dq` and a final line `size`. The t side is the source, the q side the target.
 Assert `tStrand == "+"`. Source blocks start at `tStart` and advance by `size + dt`; target blocks
@@ -244,10 +249,17 @@ Algorithm notes the signature does not determine:
 
 - **Preconditions.** Run `assert_liftover_input_schema`; no nulls in the four columns; `pos >= 1`.
 - **Coordinates.** `pos0 = pos - 1`; `span = max(len(ea), len(nea))`; `end0 = pos0 + span - 1`.
-- **Lookups.** Add a row index. Sort by `pos0`, then `join_asof` (backward, `by` chrom) against the
-  blocks sorted by `src_start`, with a block-index column. The hit is valid iff `pos0 < src_end`.
-  Repeat for `end0` when `span > 1`; `span_broken` iff the end lookup misses or hits a different
-  block. Restore input order by the row index.
+- **Lookups.** `join_asof` requires both frames to be sorted by the `on` key. `lift_with_status`
+  does all sorting itself; callers may pass rows in any order.
+  - Add a row index to the variants.
+  - Sort the variants by `pos0` and the blocks by `src_start`, then `join_asof` (backward, `by`
+    chrom, with a block-index column on the blocks). The hit is valid iff `pos0 < src_end`.
+  - For rows with `span > 1`, repeat with the variants re-sorted by `end0`. `span_broken` iff the
+    end lookup misses or hits a different block.
+  - Restore input order by the row index.
+
+  These are in-memory sorts of one call's frame, at most one chromosome when called from
+  `LiftoverTask`, so they don't affect the memory bound.
 - **Mapping.** For a forward block, `tgt0(x) = tgt_start + (x - src_start)`. For a reverse block,
   `tgt0(x) = tgt_start + (src_end - 1 - x)`. Output `pos = tgt0(pos0) + 1` on forward blocks.
   On reverse blocks it is `tgt0(end0) + 1`; this is Review Focus item 1.
@@ -298,6 +310,7 @@ def test_allow_cross_chrom_maps_to_primary_but_not_alt(): ...
     # snv(1,401) -> CHR 2, POS 11, mapped; snv(1,451) stays cross_chrom
 
 def test_default_drops_failed_rows_keeps_columns_and_order(): ...
+    # input rows deliberately not sorted by position (e.g. POS 220, 101, 180, 130);
     # extra column "BETA" survives; output order follows input order; no LIFTOVER_STATUS column
 
 def test_relifting_a_lifted_table_fails():
