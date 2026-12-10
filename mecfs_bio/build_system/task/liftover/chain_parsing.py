@@ -18,6 +18,7 @@ q sequence, so a block at q position p of length size covers the forward-strand 
 import gzip
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TextIO
 
 import polars as pl
 from attrs import frozen
@@ -50,7 +51,8 @@ CHAIN_BLOCK_SCHEMA = pl.Schema(
 
 _X_CHROM_CODE = 23
 _NUM_AUTOSOMES = 22
-_HEADER_FIELD_COUNT = 13
+
+BlockRow = dict[str, int | str | bool | None]
 
 
 def ucsc_contig_to_chrom(contig: str) -> int | None:
@@ -83,9 +85,10 @@ class ChainSegments:
       strand of the target.
     - chain_id, chain_score: the header's id and score.
 
-    Invariants: every block has positive length, and blocks are disjoint on the source within
-    each chromosome, across all chains. Disjointness means each source position lies in at
-    most one block, so a lookup returns at most one target.
+    Invariants: every block has positive length; rows are sorted by (src_chrom, src_start);
+    and blocks are disjoint on the source within each chromosome, across all chains.
+    Disjointness means each source position lies in at most one block, so a lookup returns at
+    most one target.
     """
 
     blocks: pl.DataFrame
@@ -100,26 +103,26 @@ class ChainSegments:
         assert empty_blocks.height == 0, (
             f"chain blocks with non-positive length:\n{empty_blocks.head()}"
         )
-        _assert_source_disjoint(self.blocks)
+        _assert_sorted_and_source_disjoint(self.blocks)
 
 
-def _assert_source_disjoint(blocks: pl.DataFrame) -> None:
+def _assert_sorted_and_source_disjoint(blocks: pl.DataFrame) -> None:
+    chrom = pl.col(CHAIN_SRC_CHROM_COL)
+    start = pl.col(CHAIN_SRC_START_COL)
+    same_chrom = chrom == chrom.shift(1)
+    unsorted = blocks.filter(
+        (chrom < chrom.shift(1)) | (same_chrom & (start < start.shift(1)))
+    )
+    assert unsorted.height == 0, (
+        f"{unsorted.height} chain blocks are not sorted by "
+        f"({CHAIN_SRC_CHROM_COL}, {CHAIN_SRC_START_COL}); first:\n{unsorted.head(1)}"
+    )
     previous_end = "previous_src_end"
     previous_chain = "previous_chain_id"
-    overlaps = (
-        blocks.sort(CHAIN_SRC_CHROM_COL, CHAIN_SRC_START_COL)
-        .with_columns(
-            pl.col(CHAIN_SRC_END_COL)
-            .shift(1)
-            .over(CHAIN_SRC_CHROM_COL)
-            .alias(previous_end),
-            pl.col(CHAIN_ID_COL)
-            .shift(1)
-            .over(CHAIN_SRC_CHROM_COL)
-            .alias(previous_chain),
-        )
-        .filter(pl.col(CHAIN_SRC_START_COL) < pl.col(previous_end))
-    )
+    overlaps = blocks.with_columns(
+        pl.col(CHAIN_SRC_END_COL).shift(1).alias(previous_end),
+        pl.col(CHAIN_ID_COL).shift(1).alias(previous_chain),
+    ).filter(same_chrom & (start < pl.col(previous_end)))
     assert overlaps.height == 0, (
         f"{overlaps.height} chain blocks overlap the previous block on the source; first: "
         f"{overlaps.select(CHAIN_SRC_CHROM_COL, CHAIN_SRC_START_COL, previous_end, CHAIN_ID_COL, previous_chain).row(0, named=True)}. "
@@ -127,12 +130,37 @@ def _assert_source_disjoint(blocks: pl.DataFrame) -> None:
     )
 
 
-def _open_text(path: Path) -> Iterator[str]:
-    with path.open("rb") as raw:
-        is_gzip = raw.read(2) == b"\x1f\x8b"
-    opener = gzip.open if is_gzip else open
-    with opener(path, "rt") as handle:
-        yield from handle
+@frozen(slots=True)
+class _ChainHeader:
+    """
+    A chain header line, "chain score tName tSize tStrand tStart tEnd qName qSize qStrand
+    qStart qEnd id", with tName and qName also converted to repo chromosome codes.
+    """
+
+    score: int
+    src_chrom: int | None
+    t_start: int
+    t_end: int
+    q_name: str
+    tgt_chrom: int | None
+    q_size: int
+    q_reverse: bool
+    q_start: int
+    q_end: int
+    chain_id: int
+
+
+@frozen(slots=True)
+class _DataLine:
+    """
+    A chain data line "size dt dq". The chain's last line is "size" alone, with no gap after
+    it, and is read as dt = dq = 0.
+    """
+
+    size: int
+    dt: int
+    dq: int
+    is_last: bool
 
 
 def parse_chain(path: Path) -> ChainSegments:
@@ -143,53 +171,103 @@ def parse_chain(path: Path) -> ChainSegments:
     how each block column derives from the chain fields. Chains whose source contig (tName) is
     not chr1-chr22 or chrX are skipped, including chrY.
     """
-    columns: dict[str, list[int | str | bool | None]] = {
-        name: [] for name in CHAIN_BLOCK_SCHEMA.names()
+    rows: list[BlockRow] = []
+    with _open_text(path) as lines:
+        for line in lines:
+            if not line.strip():
+                continue  # blank lines separate chains
+            header = _parse_header(line)
+            chain_rows = _read_chain_blocks(header, lines)
+            if header.src_chrom is not None:
+                rows.extend(chain_rows)
+    blocks = pl.DataFrame(rows, schema=CHAIN_BLOCK_SCHEMA)
+    return ChainSegments(blocks=blocks.sort(CHAIN_SRC_CHROM_COL, CHAIN_SRC_START_COL))
+
+
+def _read_chain_blocks(header: _ChainHeader, lines: Iterator[str]) -> list[BlockRow]:
+    """Read one chain's data lines from lines, through its last line, one row per block."""
+    rows: list[BlockRow] = []
+    t_pos, q_pos = header.t_start, header.q_start
+    for line in lines:
+        data = _parse_data_line(line)
+        rows.append(_block_row(header, t_pos=t_pos, q_pos=q_pos, size=data.size))
+        t_pos += data.size + data.dt
+        q_pos += data.size + data.dq
+        if data.is_last:
+            assert (t_pos, q_pos) == (header.t_end, header.q_end), (
+                f"chain {header.chain_id} blocks do not end at tEnd/qEnd"
+            )
+            return rows
+    raise AssertionError(f"chain {header.chain_id} ends before its last line")
+
+
+def _block_row(header: _ChainHeader, *, t_pos: int, q_pos: int, size: int) -> BlockRow:
+    return {
+        CHAIN_SRC_CHROM_COL: header.src_chrom,
+        CHAIN_SRC_START_COL: t_pos,
+        CHAIN_SRC_END_COL: t_pos + size,
+        CHAIN_TGT_CONTIG_COL: header.q_name,
+        CHAIN_TGT_CHROM_COL: header.tgt_chrom,
+        CHAIN_TGT_START_COL: header.q_size - (q_pos + size)
+        if header.q_reverse
+        else q_pos,
+        CHAIN_REVERSE_COL: header.q_reverse,
+        CHAIN_ID_COL: header.chain_id,
+        CHAIN_SCORE_COL: header.score,
     }
-    header: list[str] | None = None
-    src_pos = 0
-    q_pos = 0
-    for line in _open_text(path):
-        fields = line.split()
-        if not fields:
-            continue
-        if fields[0] == "chain":
-            assert len(fields) == _HEADER_FIELD_COUNT, (
-                f"malformed chain header: {line!r}"
+
+
+def _parse_header(line: str) -> _ChainHeader:
+    match line.split():
+        case [
+            "chain",
+            score,
+            t_name,
+            _t_size,
+            "+",
+            t_start,
+            t_end,
+            q_name,
+            q_size,
+            ("+" | "-") as q_strand,
+            q_start,
+            q_end,
+            chain_id,
+        ]:
+            return _ChainHeader(
+                score=int(score),
+                src_chrom=ucsc_contig_to_chrom(t_name),
+                t_start=int(t_start),
+                t_end=int(t_end),
+                q_name=q_name,
+                tgt_chrom=ucsc_contig_to_chrom(q_name),
+                q_size=int(q_size),
+                q_reverse=q_strand == "-",
+                q_start=int(q_start),
+                q_end=int(q_end),
+                chain_id=int(chain_id),
             )
-            assert fields[4] == "+", f"source strand must be '+': {line!r}"
-            header = fields
-            src_pos = int(fields[5])
-            q_pos = int(fields[10])
-            continue
-        assert header is not None, f"chain data line before any header: {line!r}"
-        size = int(fields[0])
-        src_chrom = ucsc_contig_to_chrom(header[2])
-        if src_chrom is not None:
-            reverse = header[9] == "-"
-            q_size = int(header[8])
-            columns[CHAIN_SRC_CHROM_COL].append(src_chrom)
-            columns[CHAIN_SRC_START_COL].append(src_pos)
-            columns[CHAIN_SRC_END_COL].append(src_pos + size)
-            columns[CHAIN_TGT_CONTIG_COL].append(header[7])
-            columns[CHAIN_TGT_CHROM_COL].append(ucsc_contig_to_chrom(header[7]))
-            columns[CHAIN_TGT_START_COL].append(
-                q_size - (q_pos + size) if reverse else q_pos
+        case _:
+            raise AssertionError(
+                f"expected a chain header with 13 fields and source strand '+': {line!r}"
             )
-            columns[CHAIN_REVERSE_COL].append(reverse)
-            columns[CHAIN_ID_COL].append(int(header[12]))
-            columns[CHAIN_SCORE_COL].append(int(header[1]))
-        assert len(fields) in (1, 3), f"malformed chain data line: {line!r}"
-        if len(fields) == 3:
-            src_pos += size + int(fields[1])
-            q_pos += size + int(fields[2])
-        else:
-            assert (src_pos + size, q_pos + size) == (
-                int(header[6]),
-                int(header[11]),
-            ), f"chain {header[12]} blocks do not end at tEnd/qEnd"
-            header = None
-    return ChainSegments(blocks=pl.DataFrame(columns, schema=CHAIN_BLOCK_SCHEMA))
+
+
+def _parse_data_line(line: str) -> _DataLine:
+    match line.split():
+        case [size]:
+            return _DataLine(size=int(size), dt=0, dq=0, is_last=True)
+        case [size, dt, dq]:
+            return _DataLine(size=int(size), dt=int(dt), dq=int(dq), is_last=False)
+        case _:
+            raise AssertionError(f"malformed chain data line: {line!r}")
+
+
+def _open_text(path: Path) -> TextIO:
+    """Open a gzipped or plain text file; gzip is detected from its first two bytes."""
+    with path.open("rb") as raw:
+        is_gzip = raw.read(2) == b"\x1f\x8b"
+    return gzip.open(path, "rt") if is_gzip else path.open()
 
 
 def load_chain_segments(path: Path) -> ChainSegments:

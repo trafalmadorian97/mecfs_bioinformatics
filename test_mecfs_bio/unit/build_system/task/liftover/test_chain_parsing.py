@@ -3,7 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from mecfs_bio.build_system.task.liftover.chain_parsing import parse_chain
+from mecfs_bio.build_system.task.liftover.chain_parsing import (
+    ChainSegments,
+    parse_chain,
+)
 from mecfs_bio.constants.liftover_constants import (
     CHAIN_REVERSE_COL,
     CHAIN_SRC_CHROM_COL,
@@ -20,17 +23,16 @@ from test_mecfs_bio.unit.build_system.task.liftover.liftover_fixtures import (
     NON_PRIMARY,
     OVERLAPPING_CHAINS,
     REVERSE_ONE_BLOCK,
+    toy_segments,
     write_chain,
 )
 
 
 def test_forward_chain_blocks_advance_by_gaps(tmp_path: Path) -> None:
     segs = parse_chain(write_chain(tmp_path / "c.chain", FORWARD_TWO_BLOCKS))
-    rows = (
-        segs.blocks.sort(CHAIN_SRC_START_COL)
-        .select(CHAIN_SRC_START_COL, CHAIN_SRC_END_COL, CHAIN_TGT_START_COL)
-        .rows()
-    )
+    rows = segs.blocks.select(
+        CHAIN_SRC_START_COL, CHAIN_SRC_END_COL, CHAIN_TGT_START_COL
+    ).rows()
     assert rows == [(100, 150, 500), (160, 230, 570)]
 
 
@@ -70,3 +72,20 @@ def test_abutting_source_blocks_are_accepted(tmp_path: Path) -> None:
 def test_chain_whose_blocks_miss_the_header_end_fails(tmp_path: Path) -> None:
     with pytest.raises(AssertionError):
         parse_chain(write_chain(tmp_path / "c.chain", INCONSISTENT_END))
+
+
+def test_chains_out_of_order_in_the_file_are_sorted_by_source(tmp_path: Path) -> None:
+    later_chain_first = "\n\n".join(reversed(ABUTTING_CHAINS.strip().split("\n\n")))
+    segs = parse_chain(write_chain(tmp_path / "c.chain", later_chain_first))
+    assert segs.blocks[CHAIN_SRC_START_COL].to_list() == [100, 150]
+
+
+def test_unsorted_blocks_are_rejected() -> None:
+    with pytest.raises(AssertionError):
+        ChainSegments(blocks=toy_segments().blocks.reverse())
+
+
+def test_chain_truncated_before_its_last_line_fails(tmp_path: Path) -> None:
+    truncated = FORWARD_TWO_BLOCKS.split("70")[0]
+    with pytest.raises(AssertionError):
+        parse_chain(write_chain(tmp_path / "c.chain", truncated))
