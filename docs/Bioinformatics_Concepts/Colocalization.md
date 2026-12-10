@@ -635,26 +635,25 @@ The following key quantities are helpful in obtaining an intuitive understanding
 
 $$
 \begin{align}
-\pi_k(i)&:=\frac{B_k(i)}{L_k}\\
-a_k&:=\frac{\rho_kL_K}{1+\rho_kL_k}\\
+\pi_k(i)&:=\frac{B_k(i)}{L_k} & i\in\{1,\ldots,Q\},k\in\{1,2\}\\
+a_k&:=\frac{\rho_kL_K}{1+\rho_kL_k}&k\in\{1,2\}\\
 C&:=\sum_{i=1}^Q \pi_1(i) \pi_2(i)\\
 \kappa&:=\frac{\rho_{12}}{\rho_1\rho_2}
 \end{align}
 $$
 
-Let us discuss these quantities one by one.
+Let us discuss them one by one.
 
 
-First is $\pi_1,\pi_2$.  These can be understood as fine-mapping posteriors under the single causal variant assumption. That is, $\pi_1(i)$ is the probability given the data and under the assumption that trait 1 has exactly 1 causal variant, that variant $i$ is causal. We have
+First is $\pi_1,\pi_2$.  These are fine-mapping posteriors under the single causal variant assumption. That is, $\pi_1(i)$ is the probability that variant $i$ is causal, given the data and the assumption that trait 1 has exactly 1 causal variant. We have
 
 
 $$
 \begin{align}
 &P(S_k=i|\mathcal{A},S_k>0,y_k)\\
 &=\frac{P(S_k=i|\mathcal{A},y_k)}{P(S_k>0|\mathcal{A},y_k)}\\
-&=\frac{P(S_k=i|\mathcal{A},y_k)}{P(S_k>0|\mathcal{A},y_k)}\\
 &=\frac{P(S_k=i|\mathcal{A},y_k)}{\sum_{j=1}^Q P(S_k=j|\mathcal{A},y_k)}\\
-&=\frac{p(y_k|S_k=i,\mathcal{A})\frac{P(S_k=i|\mathcal{A})}{p(y_k|\mathcal{A})} }{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})\frac{P(S_k=j|\mathcal{A})}{p(y_k|\mathcal{A})} }& \text{Bayes}\\
+&=\frac{p(y_k|S_k=i,\mathcal{A})\frac{P(S_k=i|\mathcal{A})}{p(y_k|\mathcal{A})} }{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})\frac{P(S_k=j|\mathcal{A})}{p(y_k|\mathcal{A})} }& \text{Bayes thm}\\
 &=\frac{p(y_k|S_k=i,\mathcal{A}){P(S_k=i|\mathcal{A})}}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A}){P(S_k=j|\mathcal{A})} }\\
 &=\frac{p(y_k|S_k=i,\mathcal{A})}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A}) }& \text{Constant prior}\\
 &=\frac{p(y_k|S_k=i,\mathcal{A})/p(y_k|S_k=0,\mathcal{A})}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})/p(y_k|S_k=0,\mathcal{A}) }\\
