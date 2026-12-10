@@ -3,14 +3,16 @@ Task that lifts a GWAS table to another genome build with liftover_variants, one
 a time.
 
 Peak memory is bounded by the largest chromosome of the input rather than the whole table:
-each chromosome is filtered from the lazy scan, collected, lifted, and written as a parquet
-part, and the parts are concatenated with a streaming sink.
+each chromosome is filtered from the lazy scan, collected, lifted, and appended to the output
+through one parquet writer.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import polars as pl
+import pyarrow
+import pyarrow.parquet
 import structlog
 from attrs import frozen
 
@@ -25,6 +27,10 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
 )
 from mecfs_bio.build_system.rebuilder.fetch.base_fetch import Fetch
 from mecfs_bio.build_system.task.base_task import Task
+from mecfs_bio.build_system.task.dataframe_output import (
+    open_parquet_writer,
+    parquet_encoding,
+)
 from mecfs_bio.build_system.task.genome_reference_harmonization.genome_reference_harmonization_task import (
     scan_sumstats_as_polars,
 )
@@ -74,10 +80,9 @@ class LiftoverStatusCounts:
 
 @frozen(slots=True)
 class ChromosomeLiftover:
-    """The written part file, or None when no rows of the chromosome are kept, and the
-    chromosome's status counts."""
+    """The rows of one chromosome to write, and its status counts over all its input rows."""
 
-    part_path: Path | None
+    kept: pl.DataFrame
     counts: Mapping[LiftoverStatus, int]
 
 
@@ -107,20 +112,12 @@ class LiftoverTask(Task):
         assert_liftover_input_schema(source.collect_schema(), self.columns)
         segments = _load_segments(fetch, self.chain_task)
         chromosomes = _chromosomes_present(source, self.columns)
-        parts_dir = scratch_dir / "parts"
-        parts_dir.mkdir()
-        lifted = [
-            _lift_chromosome(
-                source, chrom, segments, self.columns, self.options, parts_dir
-            )
-            for chrom in chromosomes
-        ]
-        counts = _total_counts(lifted)
+        out_path = scratch_dir / LIFTED_FILENAME
+        counts = _lift_chromosomes_to_parquet(
+            source, chromosomes, segments, self.columns, self.options, out_path
+        )
         logger.info("liftover status counts", counts=dict(counts.counts))
         _assert_mapped_fraction(counts, self.options)
-        out_path = scratch_dir / LIFTED_FILENAME
-        part_paths = [c.part_path for c in lifted if c.part_path is not None]
-        pl.concat([pl.scan_parquet(path) for path in part_paths]).sink_parquet(out_path)
         return FileAsset(out_path)
 
     @classmethod
@@ -192,10 +189,41 @@ def _chromosomes_present(source: pl.LazyFrame, columns: LiftoverColumns) -> list
     return sorted(chromosomes)
 
 
-def _total_counts(lifted: list[ChromosomeLiftover]) -> LiftoverStatusCounts:
+def _lift_chromosomes_to_parquet(
+    source: pl.LazyFrame,
+    chromosomes: Sequence[int],
+    segments: ChainSegments,
+    columns: LiftoverColumns,
+    options: LiftoverOptions,
+    out_path: Path,
+) -> LiftoverStatusCounts:
+    """Lift one chromosome at a time and append its kept rows to out_path.
+
+    The writer is opened on the first chromosome, whose schema every later chromosome shares.
+    The output is always written, with zero rows when no chromosome keeps any.
+    """
     counts = LiftoverStatusCounts(counts={})
-    for chromosome in lifted:
-        counts = counts.add(chromosome.counts)
+    writer: pyarrow.parquet.ParquetWriter | None = None
+    try:
+        for chrom in chromosomes:
+            lifted = _lift_chromosome(source, chrom, segments, columns, options)
+            counts = counts.add(lifted.counts)
+            table = lifted.kept.to_arrow()
+            if writer is None:
+                writer = open_parquet_writer(
+                    out_path,
+                    table.schema,
+                    parquet_encoding(
+                        table.schema.names,
+                        compression="zstd",
+                        compression_level=None,
+                        byte_stream_split_columns=(),
+                    ),
+                )
+            writer.write_table(table.cast(writer.schema))
+    finally:
+        if writer is not None:
+            writer.close()
     return counts
 
 
@@ -205,19 +233,15 @@ def _lift_chromosome(
     segments: ChainSegments,
     columns: LiftoverColumns,
     options: LiftoverOptions,
-    parts_dir: Path,
 ) -> ChromosomeLiftover:
     variants = source.filter(pl.col(columns.chrom) == chrom).collect(engine="streaming")
     with_status = lift_with_status(variants, segments, columns, options)
     counts: dict[LiftoverStatus, int] = dict(
         with_status[LIFTOVER_STATUS_COL].cast(pl.String).value_counts().iter_rows()
     )
-    kept = drop_failed_unless_kept(with_status, options)
-    if kept.height == 0:
-        return ChromosomeLiftover(part_path=None, counts=counts)
-    part_path = parts_dir / f"chr{chrom}.parquet"
-    kept.write_parquet(part_path)
-    return ChromosomeLiftover(part_path=part_path, counts=counts)
+    return ChromosomeLiftover(
+        kept=drop_failed_unless_kept(with_status, options), counts=counts
+    )
 
 
 def _assert_mapped_fraction(
