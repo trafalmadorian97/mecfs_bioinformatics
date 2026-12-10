@@ -8,20 +8,39 @@ the q side the target build. See https://genome.ucsc.edu/goldenPath/help/chain.h
 import tempfile
 from collections.abc import Sequence
 from functools import cache
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import polars as pl
 from attrs import frozen
 
+from mecfs_bio.build_system.asset.base_asset import Asset
+from mecfs_bio.build_system.asset.file_asset import FileAsset
+from mecfs_bio.build_system.meta.asset_id import AssetId
+from mecfs_bio.build_system.meta.filtered_gwas_data_meta import FilteredGWASDataMeta
+from mecfs_bio.build_system.meta.meta import Meta
+from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
+    DataFrameParquetFormat,
+    DataFrameReadSpec,
+)
+from mecfs_bio.build_system.meta.reference_meta.reference_file_meta import (
+    ReferenceFileMeta,
+)
+from mecfs_bio.build_system.task.fake_task import FakeTask
 from mecfs_bio.build_system.task.liftover.chain_parsing import (
     ChainSegments,
     parse_chain,
 )
+from mecfs_bio.build_system.task.liftover.chain_segments_task import (
+    ChainSegmentsTask,
+)
+from mecfs_bio.build_system.task.liftover.liftover_task import LiftoverTask
 from mecfs_bio.build_system.task.liftover.liftover_variants import (
     LiftoverColumns,
     LiftoverOptions,
     liftover_variants,
 )
+from mecfs_bio.build_system.wf.base_wf import make_wf
+from mecfs_bio.constants.genomic_coordinate_constants import GenomeBuild
 from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_BETA_COL,
     GWASLAB_CHROM_COL,
@@ -164,3 +183,77 @@ def lift(
 
 def statuses(lifted: pl.DataFrame) -> list[str]:
     return lifted[LIFTOVER_STATUS_COL].cast(pl.String).to_list()
+
+
+# TOY_CHAIN plus chrX [100, 200) -> chrX 300 forward.
+TOY_CHAIN_WITH_X = (
+    TOY_CHAIN
+    + """chain 50 chrX 1000 + 100 200 chrX 1000 + 300 400 6
+100
+
+"""
+)
+
+_SOURCE_ID = "source"
+_CHAIN_FILE_ID = "chain_file"
+
+CHAIN_FILE_TASK = FakeTask(
+    ReferenceFileMeta(
+        group="liftover_chains",
+        sub_group="synthetic",
+        sub_folder=PurePath("raw"),
+        extension=".chain",
+        id=_CHAIN_FILE_ID,
+    )
+)
+TOY_CHAIN_TASK = ChainSegmentsTask.create(
+    "toy_segments", CHAIN_FILE_TASK, source_build="19", target_build="38"
+)
+
+
+def source_meta(genome_build: GenomeBuild | None = "19") -> FilteredGWASDataMeta:
+    return FilteredGWASDataMeta(
+        id=AssetId(_SOURCE_ID),
+        trait="synthetic_trait",
+        project="synthetic_project",
+        sub_dir="processed",
+        read_spec=DataFrameReadSpec(DataFrameParquetFormat()),
+        genome_build=genome_build,
+    )
+
+
+def run_liftover(
+    work_dir: Path,
+    variants: pl.DataFrame,
+    meta: Meta | None = None,
+    options: LiftoverOptions = LiftoverOptions(),
+) -> pl.DataFrame:
+    """Execute the chain Task on TOY_CHAIN_WITH_X, then LiftoverTask on variants; return its output."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    chain_path = write_chain(work_dir / "toy.chain", TOY_CHAIN_WITH_X)
+    source_path = work_dir / "source.parquet"
+    variants.write_parquet(source_path)
+    assets: dict[str, Asset] = {
+        _CHAIN_FILE_ID: FileAsset(chain_path),
+        _SOURCE_ID: FileAsset(source_path),
+    }
+
+    def fetch(asset_id: AssetId) -> Asset:
+        return assets[asset_id]
+
+    chain_scratch = work_dir / "chain_scratch"
+    chain_scratch.mkdir()
+    assets[TOY_CHAIN_TASK.asset_id] = TOY_CHAIN_TASK.execute(
+        scratch_dir=chain_scratch, fetch=fetch, wf=make_wf()
+    )
+    task = LiftoverTask.create(
+        "lifted",
+        FakeTask(source_meta() if meta is None else meta),
+        TOY_CHAIN_TASK,
+        options=options,
+    )
+    scratch = work_dir / "scratch"
+    scratch.mkdir()
+    result = task.execute(scratch_dir=scratch, fetch=fetch, wf=make_wf())
+    assert isinstance(result, FileAsset)
+    return pl.read_parquet(result.path)
