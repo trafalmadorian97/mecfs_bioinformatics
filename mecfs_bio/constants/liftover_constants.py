@@ -14,6 +14,7 @@ LiftoverStatus = Literal[
     "span_broken",
     "cross_chrom",
     "reverse_strand_indel",
+    "target_collision",
     "mapped",
 ]
 """Per-row liftover outcome. Listed in priority order: a row takes the first that applies."""

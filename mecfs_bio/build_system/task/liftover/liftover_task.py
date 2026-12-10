@@ -50,7 +50,11 @@ from mecfs_bio.build_system.task.liftover.liftover_variants import (
 )
 from mecfs_bio.build_system.task.pipes.identity_pipe import IdentityPipe
 from mecfs_bio.build_system.wf.base_wf import WF
-from mecfs_bio.constants.liftover_constants import LIFTOVER_STATUS_COL, LiftoverStatus
+from mecfs_bio.constants.liftover_constants import (
+    LIFTOVER_SRC_CHROM_COL,
+    LIFTOVER_STATUS_COL,
+    LiftoverStatus,
+)
 
 LIFTED_FILENAME = "lifted.parquet"
 
@@ -80,10 +84,21 @@ class LiftoverStatusCounts:
 
 @frozen(slots=True)
 class ChromosomeLiftover:
-    """The rows of one chromosome to write, and its status counts over all its input rows."""
+    """The rows of one chromosome to write, its status counts over all its input rows, and
+    the target (CHR, POS, EA, NEA) keys of its mapped rows that changed chromosome."""
 
     kept: pl.DataFrame
     counts: Mapping[LiftoverStatus, int]
+    moved_keys: pl.DataFrame
+
+
+@frozen(slots=True)
+class LiftoverSummary:
+    """Status counts over all input rows, and the target keys of mapped rows that changed
+    chromosome (only possible with allow_cross_chrom)."""
+
+    counts: LiftoverStatusCounts
+    moved_keys: pl.DataFrame
 
 
 @frozen(slots=True)
@@ -93,6 +108,10 @@ class LiftoverTask(Task):
     The output keeps every input column and adds the source coordinates; see liftover_variants
     for the per-row statuses. Fails if fewer than options.min_mapped_fraction of the input
     rows map.
+
+    Target collisions are detected within each per-chromosome call. A collision between rows
+    from different source chromosomes needs allow_cross_chrom; it is detected after writing
+    and fails the Task, since the colliding rows are already written.
     """
 
     meta: FilteredGWASDataMeta
@@ -113,11 +132,14 @@ class LiftoverTask(Task):
         segments = _load_segments(fetch, self.chain_task)
         chromosomes = _chromosomes_present(source, self.columns)
         out_path = scratch_dir / LIFTED_FILENAME
-        counts = _lift_chromosomes_to_parquet(
+        summary = _lift_chromosomes_to_parquet(
             source, chromosomes, segments, self.columns, self.options, out_path
         )
-        logger.info("liftover status counts", counts=dict(counts.counts))
-        _assert_mapped_fraction(counts, self.options)
+        logger.info("liftover status counts", counts=dict(summary.counts.counts))
+        _assert_mapped_fraction(summary.counts, self.options)
+        _assert_no_cross_chromosome_collisions(
+            out_path, summary.moved_keys, self.columns
+        )
         return FileAsset(out_path)
 
     @classmethod
@@ -196,18 +218,20 @@ def _lift_chromosomes_to_parquet(
     columns: LiftoverColumns,
     options: LiftoverOptions,
     out_path: Path,
-) -> LiftoverStatusCounts:
+) -> LiftoverSummary:
     """Lift one chromosome at a time and append its kept rows to out_path.
 
     The writer is opened on the first chromosome, whose schema every later chromosome shares.
     The output is always written, with zero rows when no chromosome keeps any.
     """
     counts = LiftoverStatusCounts(counts={})
+    moved_keys: list[pl.DataFrame] = []
     writer: pyarrow.parquet.ParquetWriter | None = None
     try:
         for chrom in chromosomes:
             lifted = _lift_chromosome(source, chrom, segments, columns, options)
             counts = counts.add(lifted.counts)
+            moved_keys.append(lifted.moved_keys)
             table = lifted.kept.to_arrow()
             if writer is None:
                 writer = open_parquet_writer(
@@ -224,7 +248,7 @@ def _lift_chromosomes_to_parquet(
     finally:
         if writer is not None:
             writer.close()
-    return counts
+    return LiftoverSummary(counts=counts, moved_keys=pl.concat(moved_keys))
 
 
 def _lift_chromosome(
@@ -239,8 +263,47 @@ def _lift_chromosome(
     counts: dict[LiftoverStatus, int] = dict(
         with_status[LIFTOVER_STATUS_COL].cast(pl.String).value_counts().iter_rows()
     )
+    moved = with_status.filter(
+        (pl.col(LIFTOVER_STATUS_COL) == "mapped")
+        & (pl.col(columns.chrom) != pl.col(LIFTOVER_SRC_CHROM_COL))
+    )
     return ChromosomeLiftover(
-        kept=drop_failed_unless_kept(with_status, options), counts=counts
+        kept=drop_failed_unless_kept(with_status, options),
+        counts=counts,
+        moved_keys=moved.select(_target_key(columns)),
+    )
+
+
+def _target_key(columns: LiftoverColumns) -> list[str]:
+    return [columns.chrom, columns.pos, columns.ea, columns.nea]
+
+
+def _assert_no_cross_chromosome_collisions(
+    out_path: Path, moved_keys: pl.DataFrame, columns: LiftoverColumns
+) -> None:
+    """No two output rows share a target key with a row that changed chromosome.
+
+    Rows that stay on their chromosome were checked for collisions within their chromosome's
+    call, so only keys of moved rows (few) need checking against the whole output.
+    """
+    if moved_keys.height == 0:
+        return
+    key = _target_key(columns)
+    sharing = (
+        pl.scan_parquet(out_path)
+        .select(key)
+        .join(moved_keys.unique().lazy(), on=key, how="semi")
+        .select(pl.len())
+        .collect(engine="streaming")
+        .item()
+    )
+    assert (
+        sharing == moved_keys.height
+        and moved_keys.select(pl.struct(key).is_unique().all()).item()
+    ), (
+        f"{sharing} output rows share a target (CHR, POS, EA, NEA) with the "
+        f"{moved_keys.height} rows lifted onto another chromosome: target collisions across "
+        "source chromosomes. Lift without allow_cross_chrom, or deduplicate the source."
     )
 
 

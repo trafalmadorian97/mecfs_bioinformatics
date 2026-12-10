@@ -141,3 +141,15 @@ def test_string_chrom_column_fails() -> None:
 def test_min_mapped_fraction_must_be_a_fraction() -> None:
     with pytest.raises(AssertionError):
         LiftoverOptions(min_mapped_fraction=0.0)
+
+
+def test_target_collision_drops_every_row_of_the_group() -> None:
+    # src0 100 and 600 both lift to chr1 500; same alleles, so the same target variant
+    out = lift([snv(1, 101), snv(1, 601), snv(1, 102)], keep_failed=True)
+    assert statuses(out) == ["target_collision", "target_collision", "mapped"]
+    assert out[GWASLAB_POS_COL].to_list() == [None, None, 502]
+
+
+def test_same_target_position_with_different_alleles_both_map() -> None:
+    out = lift([snv(1, 101, ea="A", nea="G"), snv(1, 601, ea="C", nea="G")])
+    assert out[GWASLAB_POS_COL].to_list() == [501, 501]

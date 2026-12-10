@@ -109,3 +109,23 @@ def test_keep_failed_keeps_status_column_in_single_file(tmp_path: Path) -> None:
     )
     assert sorted(statuses(out)) == ["mapped", "unmapped", "unsupported_chrom"]
     assert LIFTOVER_STATUS_COL in out.columns
+
+
+def test_cross_chromosome_target_collision_fails(tmp_path: Path) -> None:
+    # chr1 401 lifts to chr2 11 under allow_cross_chrom, as does the native chr2 11: the two
+    # are lifted in different per-chromosome calls, so only the Task can see the collision.
+    with pytest.raises(AssertionError):
+        run_liftover(
+            tmp_path,
+            frame([snv(1, 401), snv(2, 11)]),
+            options=LiftoverOptions(allow_cross_chrom=True),
+        )
+
+
+def test_cross_chromosome_lift_without_collision_succeeds(tmp_path: Path) -> None:
+    out = run_liftover(
+        tmp_path,
+        frame([snv(1, 401), snv(1, 101)]),
+        options=LiftoverOptions(allow_cross_chrom=True),
+    )
+    assert sorted(out[GWASLAB_CHROM_COL].to_list()) == [1, 2]

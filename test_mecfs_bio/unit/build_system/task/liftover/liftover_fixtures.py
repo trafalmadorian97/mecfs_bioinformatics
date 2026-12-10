@@ -109,6 +109,7 @@ INCONSISTENT_END = FORWARD_TWO_BLOCKS.replace("+ 100 230 chr1", "+ 100 240 chr1"
 #   [300, 350) -> chr1 reverse, forward target start 1000 - (200 + 50) = 750
 #   [400, 420) -> chr2 10 forward
 #   [450, 470) -> chr6_GL000250v2_alt 0 forward
+#   [600, 620) -> chr1 500 forward, the same target as [100, 120)
 TOY_CHAIN = (
     FORWARD_TWO_BLOCKS
     + REVERSE_ONE_BLOCK
@@ -116,6 +117,9 @@ TOY_CHAIN = (
 20
 
 chain 60 chr1 1000 + 450 470 chr6_GL000250v2_alt 500 + 0 20 4
+20
+
+chain 50 chr1 1000 + 600 620 chr1 1000 + 500 520 5
 20
 
 """
@@ -185,11 +189,15 @@ def statuses(lifted: pl.DataFrame) -> list[str]:
     return lifted[LIFTOVER_STATUS_COL].cast(pl.String).to_list()
 
 
-# TOY_CHAIN plus chrX [100, 200) -> chrX 300 forward.
+# TOY_CHAIN plus chrX [100, 200) -> chrX 300 forward, and chr2 [10, 30) -> chr2 10, the same
+# target as chr1 [400, 420).
 TOY_CHAIN_WITH_X = (
     TOY_CHAIN
     + """chain 50 chrX 1000 + 100 200 chrX 1000 + 300 400 6
 100
+
+chain 40 chr2 1000 + 10 30 chr2 1000 + 10 30 7
+20
 
 """
 )
