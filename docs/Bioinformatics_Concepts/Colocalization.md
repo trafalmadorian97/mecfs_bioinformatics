@@ -629,32 +629,31 @@ as desired
 
 
 
-### Interpretation of Bayesian Coloc
+### Key Quantities
 
 The following key quantities are helpful in obtaining an intuitive understanding of Bayes factor colocalization.
 
 $$
 \begin{align}
-\pi_k(i)&:=\frac{B_k(i)}{L_k}\\
-a_k&:=\frac{\rho_kL_K}{1+\rho_kL_k}\\
-C&:=\sum_{i=1}^Q \pi_1(i) \pi_2(i)\\
-\kappa&:=\frac{\rho_{12}}{\rho_1\rho_2}
+\pi_k(i)&:=\frac{B_k(i)}{L_k} & i\in\{1,\ldots,Q\},k\in\{1,2\}\label{quantity_pi}\\
+a_k&:=\frac{\rho_kL_K}{1+\rho_kL_k}&k\in\{1,2\} \label{quantity_a}\\
+C&:=\sum_{i=1}^Q \pi_1(i) \pi_2(i) \label{quantity_C}\\
+\kappa&:=\frac{\rho_{12}}{\rho_1\rho_2} \label{quantity_kappa}
 \end{align}
 $$
 
-Let us discuss these quantities one by one.
+Let us discuss them one by one.
 
 
-First is $\pi_1,\pi_2 $.  These can be understood as fine-mapping posteriors under the single causal variant assumption. That is, $\pi_1(i)$ is the probability given the data and under the assumption that trait 1 has exactly 1 causal variant, that variant $i$ is causal. We have
+First is $\pi_1,\pi_2$.  These are fine-mapping posteriors under the single-causal-variant assumption. That is, $\pi_1(i)$ is the probability that variant $i$ is causal, given the data and the assumption that trait 1 has exactly 1 causal variant. We have
 
 
 $$
 \begin{align}
 &P(S_k=i|\mathcal{A},S_k>0,y_k)\\
 &=\frac{P(S_k=i|\mathcal{A},y_k)}{P(S_k>0|\mathcal{A},y_k)}\\
-&=\frac{P(S_k=i|\mathcal{A},y_k)}{P(S_k>0|\mathcal{A},y_k)}\\
 &=\frac{P(S_k=i|\mathcal{A},y_k)}{\sum_{j=1}^Q P(S_k=j|\mathcal{A},y_k)}\\
-&=\frac{p(y_k|S_k=i,\mathcal{A})\frac{P(S_k=i|\mathcal{A})}{p(y_k|\mathcal{A})} }{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})\frac{P(S_k=j|\mathcal{A})}{p(y_k|\mathcal{A})} }& \text{Bayes}\\
+&=\frac{p(y_k|S_k=i,\mathcal{A})\frac{P(S_k=i|\mathcal{A})}{p(y_k|\mathcal{A})} }{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})\frac{P(S_k=j|\mathcal{A})}{p(y_k|\mathcal{A})} }& \text{Bayes thm}\\
 &=\frac{p(y_k|S_k=i,\mathcal{A}){P(S_k=i|\mathcal{A})}}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A}){P(S_k=j|\mathcal{A})} }\\
 &=\frac{p(y_k|S_k=i,\mathcal{A})}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A}) }& \text{Constant prior}\\
 &=\frac{p(y_k|S_k=i,\mathcal{A})/p(y_k|S_k=0,\mathcal{A})}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})/p(y_k|S_k=0,\mathcal{A}) }\\
@@ -664,13 +663,14 @@ $$
 $$
 
 
-Next is $a_k$, which is the probability that trait $k$ has a causal variant, based only on data from trait $k$. We have
+Next is $a_k$, the probability that trait $k$ has a causal variant, based only on data from trait $k$. We have
 
 
 $$
 \begin{align}
 &P(S_k>0|\mathcal{A}, y_k)\\
 &=P(S_k>0 |\mathcal{A}_k, y_k)\\
+&=\frac{P(S_k>0 \cap \mathcal{A}_k|y_k)}{P(\mathcal{A}_k| y_k)}\\
 &=\frac{P(S_k>0|y_k)}{P(\mathcal{A}_k| y_k)}\\
 &=\frac{\sum_{j=1}^Q P(S_k=j|y_k)  }{\sum_{j=0}^QP(S_k=j|y_k)}\\
 &=\frac{\sum_{j=1}^Qp(y_k|S_k=j)\frac{P(S_k=j)}{p(y_k)}}{\sum_{j=0}^Qp(y_k|S_k=j)\frac{P(S_k=j)}{p(y_k)}}& \text{Bayes}\\
@@ -694,7 +694,7 @@ $$
 \end{align}
 $$
 
-Moreover, $C$ has the alternative representation
+$C$ has the alternative representation
 
 $$
 \begin{align}
@@ -706,7 +706,7 @@ $$
 
 
 
-Lastly, to understand $\kappa$, let $q_1$ denote the event that a given variant is causal for trait 1, let $q_2$ denote the event that the same  variant is causal for trait 2, and consider the odds ratio
+Lastly, to understand $\kappa$, let $q_1$ denote the event that a given variant is causal for trait 1, let $q_2$ denote the event that the same  variant is causal for trait 2, and consider the following ratio of prior odds
 
 
 $$
@@ -720,9 +720,22 @@ $$
 \end{align}
 $$
 
-Thus $\kappa$ can be understood as the enrichment in the odds of a variant being causal for trait 2 when comparing the variant being causal for trait 1 versus it not being causal for trait 1[^reverse]
+Thus $\kappa$ can be understood as the enrichment in the odds of a variant being causal for trait 2 as a consequence of it being causal for trait 1[^reverse].
 
 
+
+### Result on posterior probability as a function of key quantities
+
+
+Next we will express the posterior probability of the hypotheses as a function of the key quantities defined in $(\ref{quantity_pi}),(\ref{quantity_a}),(\ref{quantity_C}),(\ref{quantity_kappa})$.  We have
+
+
+
+
+
+The proof follows
+
+### Proof of result
 
 to be continued.
 
