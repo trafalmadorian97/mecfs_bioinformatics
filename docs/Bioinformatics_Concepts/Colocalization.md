@@ -727,15 +727,68 @@ Thus $\kappa$ can be understood as the enrichment in the odds of a variant being
 ### Result on posterior probability as a function of key quantities
 
 
-Next we will express the posterior probability of the hypotheses as a function of the key quantities defined in $(\ref{quantity_pi}),(\ref{quantity_a}),(\ref{quantity_C}),(\ref{quantity_kappa})$.  We have
+Next we will express the posterior probability of the hypotheses as a function of the key quantities defined in $(\ref{quantity_pi}),(\ref{quantity_a}),(\ref{quantity_C}), and (\ref{quantity_kappa})$.  
 
 
+First define,
 
 
+$$
+\begin{align}
+T&:= 1+(\kappa-1)Ca_1a_2.
+\end{align}
+$$
 
-The proof follows
+
+The key results are:
+
+
+$$
+\begin{align}
+P(H_0|D,\mathcal{A}) &= \frac{(1-a_1)(1-a_2)}{T}\\
+P(H_1|D,\mathcal{A}) &= \frac{a_1(1-a_2)}{T}\\
+P(H_2|D,\mathcal{A}) &= \frac{(1-a_1)a_2}{T}\\
+P(H_3|D,\mathcal{A}) &= \frac{a_1a_2(1-C)}{T}\\
+P(H_4|D,\mathcal{A}) &= \frac{\kappa a_1a_2C}{T}.\\
+\end{align}
+$$
+
+
 
 ### Proof of result
+
+We first compute the sume of the $w_k$.
+
+
+$$
+\begin{align}
+&\sum_{k=0}^4 w_k\\
+&=1+\rho_1L_1+\rho_2L_2+\rho_1\rho_2(L_{1}L_2-L_{12})+\rho_{12}L_{12}\\
+&=(1+\rho_1L_1)(1+\rho_2L_2)+(\rho_{12}-\rho_1\rho_2)L_{12}
+\end{align}
+$$
+
+
+Now divide this sum by $(1+\rho_1L_1)(1+\rho_2L_2)$.
+
+
+This produces:
+
+
+$$
+\begin{align}
+&\frac{\sum_{k=0}^4 w_k}{(1+\rho_1L_1)(1+\rho_2L_2)}\\
+&=1+\frac{(\rho_{12}-\rho_1\rho_2)L_{12}}{(1+\rho_1L_1)(1+\rho_2L_2)}\\
+&=1+\frac{(\rho_{12}-\rho_1\rho_2)CL_1L_2}{(1+\rho_1L_1)(1+\rho_2L_2)}& \text{Since }L_{12}=CL_1L_2\\
+&=1+ \frac{\rho_{12}CL_1L_2}{(1+\rho_1L_1)(1+\rho_2L_2)}-Ca_1a_2& \text{def }a_1,a_2\\
+&=1+ \frac{\kappa\rho_1\rho_2CL_1L_2}{(1+\rho_1L_1)(1+\rho_2L_2)}-Ca_1a_2& \text{def }\kappa\\
+&=1+(\kappa-1)Ca_1a_2\\
+&=: T.
+\end{align}
+$$
+
+
+
 
 to be continued.
 
