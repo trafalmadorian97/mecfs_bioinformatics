@@ -653,7 +653,7 @@ $$
 &P(S_k=i|\mathcal{A},S_k>0,y_k)\\
 &=\frac{P(S_k=i|\mathcal{A},y_k)}{P(S_k>0|\mathcal{A},y_k)}\\
 &=\frac{P(S_k=i|\mathcal{A},y_k)}{\sum_{j=1}^Q P(S_k=j|\mathcal{A},y_k)}\\
-&=\frac{p(y_k|S_k=i,\mathcal{A})\frac{P(S_k=i|\mathcal{A})}{p(y_k|\mathcal{A})} }{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})\frac{P(S_k=j|\mathcal{A})}{p(y_k|\mathcal{A})} }& \text{Bayes thm}\\
+&=\frac{p(y_k|S_k=i,\mathcal{A})\frac{P(S_k=i|\mathcal{A})}{p(y_k|\mathcal{A})} }{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})\frac{P(S_k=j|\mathcal{A})}{p(y_k|\mathcal{A})} }& \text{Bayes theorem}\\
 &=\frac{p(y_k|S_k=i,\mathcal{A}){P(S_k=i|\mathcal{A})}}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A}){P(S_k=j|\mathcal{A})} }\\
 &=\frac{p(y_k|S_k=i,\mathcal{A})}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A}) }& \text{Constant prior}\\
 &=\frac{p(y_k|S_k=i,\mathcal{A})/p(y_k|S_k=0,\mathcal{A})}{\sum_{j=1}^Qp(y_k|S_k=j,\mathcal{A})/p(y_k|S_k=0,\mathcal{A}) }\\
