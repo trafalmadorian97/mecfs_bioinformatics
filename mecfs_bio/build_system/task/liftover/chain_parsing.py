@@ -56,7 +56,10 @@ BlockRow = dict[str, int | str | bool | None]
 
 
 def ucsc_contig_to_chrom(contig: str) -> int | None:
-    """Repo chromosome code of a UCSC contig name: chr1-chr22 to 1-22, chrX to 23, else None."""
+    """
+    Convert a UCSC contig name to the repo's chromosome code. chr1-chr22 become 1-22 and chrX
+    becomes 23. Every other contig gives None.
+    """
     if contig == "chrX":
         return _X_CHROM_CODE
     suffix = contig.removeprefix("chr")
@@ -185,7 +188,10 @@ def parse_chain(path: Path) -> ChainSegments:
 
 
 def _read_chain_blocks(header: _ChainHeader, lines: Iterator[str]) -> list[BlockRow]:
-    """Read one chain's data lines from lines, through its last line, one row per block."""
+    """
+    Read the data lines of one chain from lines, up to and including the chain's last line.
+    Return one row per alignment block.
+    """
     rows: list[BlockRow] = []
     t_pos, q_pos = header.t_start, header.q_start
     for line in lines:
@@ -264,12 +270,18 @@ def _parse_data_line(line: str) -> _DataLine:
 
 
 def _open_text(path: Path) -> TextIO:
-    """Open a gzipped or plain text file; gzip is detected from its first two bytes."""
+    """
+    Open a gzipped or plain text file for reading. Gzip is detected from the file's first two
+    bytes.
+    """
     with path.open("rb") as raw:
         is_gzip = raw.read(2) == b"\x1f\x8b"
     return gzip.open(path, "rt") if is_gzip else path.open()
 
 
 def load_chain_segments(path: Path) -> ChainSegments:
-    """Read a block table written by ChainSegmentsTask; the invariants are rechecked."""
+    """
+    Read a block table written by ChainSegmentsTask. The ChainSegments invariants are checked
+    again on load.
+    """
     return ChainSegments(blocks=pl.read_parquet(path))

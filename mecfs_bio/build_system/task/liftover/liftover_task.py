@@ -64,7 +64,7 @@ logger = structlog.get_logger()
 
 @frozen(slots=True)
 class LiftoverStatusCounts:
-    """Number of input rows per LiftoverStatus, accumulated over chromosomes."""
+    """The number of input rows with each LiftoverStatus, summed over chromosomes."""
 
     counts: Mapping[LiftoverStatus, int]
 
@@ -85,7 +85,7 @@ class LiftoverStatusCounts:
 
 @frozen(slots=True)
 class ChromosomeLiftover:
-    """The rows of one target chromosome to write, and their status counts."""
+    """The rows to write for one target chromosome, and the number of rows with each status."""
 
     kept: pl.DataFrame
     counts: Mapping[LiftoverStatus, int]
@@ -191,7 +191,10 @@ def _load_segments(fetch: Fetch, chain_task: ChainSegmentsTask) -> ChainSegments
 
 
 def _chromosomes_present(source: pl.LazyFrame, columns: LiftoverColumns) -> list[int]:
-    """The distinct chromosome codes of a non-empty source with no null chromosomes."""
+    """
+    Return the sorted distinct chromosome codes of source. Assert that source is not empty and
+    has no null chromosomes.
+    """
     chromosomes = (
         source.select(pl.col(columns.chrom).unique())
         .collect(engine="streaming")[columns.chrom]
@@ -203,7 +206,10 @@ def _chromosomes_present(source: pl.LazyFrame, columns: LiftoverColumns) -> list
 
 
 def _is_moved(columns: LiftoverColumns) -> pl.Expr:
-    """Mapped rows whose target chromosome differs from their source chromosome."""
+    """
+    Return an expression that is true for mapped rows whose target chromosome differs from
+    their source chromosome.
+    """
     return (pl.col(LIFTOVER_STATUS_COL) == "mapped") & (
         pl.col(columns.chrom) != pl.col(LIFTOVER_SRC_CHROM_COL)
     )
@@ -216,8 +222,11 @@ def _rows_changing_chromosome(
     columns: LiftoverColumns,
     options: LiftoverOptions,
 ) -> pl.DataFrame | None:
-    """With allow_cross_chrom, every lifted row whose target is another chromosome (a few
-    thousand at most for the UCSC chains); otherwise None, since no row changes chromosome."""
+    """
+    Return every lifted row whose target is on another chromosome, if allow_cross_chrom is set.
+    For the UCSC chains there are a few thousand such rows at most. Return None if
+    allow_cross_chrom is not set, since then no row changes chromosome.
+    """
     if not options.allow_cross_chrom:
         return None
     return pl.concat(
@@ -293,9 +302,12 @@ def _lift_target_chromosome(
     columns: LiftoverColumns,
     options: LiftoverOptions,
 ) -> ChromosomeLiftover:
-    """The rows whose output belongs to chromosome chrom: those lifted from it, except rows
-    that moved to another chromosome, plus rows moved onto it from other chromosomes, with
-    collisions between the two marked."""
+    """
+    Return the output rows that belong to chromosome chrom, with their status counts. These are
+    the rows lifted from chrom, except those that moved to another chromosome, plus the rows
+    moved onto chrom from other chromosomes. Target collisions between the two groups are
+    marked.
+    """
     with_status = _lift_source_chromosome(source, chrom, segments, columns, options)
     if moved is not None:
         with_status = mark_target_collisions(
