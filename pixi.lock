@@ -61,7 +61,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-common-1.0.7-hebe6cf0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-compression-1.0.0-ha404f16_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-event-stream-1.0.0-h12d9caf_4.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-http-1.3.1-hb7dfbc4_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-http-1.3.2-hb7dfbc4_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-io-1.1.4-h7c2bdf1_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-mqtt-1.1.5-hfea083b_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-s3-1.5.3-hcff775d_2.conda
@@ -1748,24 +1748,23 @@ packages:
     - aws-c-event-stream >=1.0.0,<1.1.0a0
   size: 60097
   timestamp: 1796542529241
-- conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-http-1.3.1-hb7dfbc4_1.conda
-  sha256: ed08ad073378719237067efc4160236e79e41862c06f42c14c263aea1551a8b7
-  md5: 1b0888350d3aa92048d3376eebff9c53
+- conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-http-1.3.2-hb7dfbc4_0.conda
+  sha256: f5dab2e3d131d033a86b22db7e3bcef7fb9460c706384d0e71020c0d0904e4db
+  md5: 504a51a53d06c927ee7d645e7c0be036
   depends:
-  - libgcc >=15
   - __glibc >=2.17,<3.0.a0
-  - aws-c-io >=1.1.4,<1.2.0a0
+  - libgcc >=15
   - aws-c-common >=1.0.7,<1.1.0a0
-  - aws-c-compression >=1.0.0,<1.1.0a0
   - aws-c-cal >=1.0.0,<1.1.0a0
+  - aws-c-io >=1.1.4,<1.2.0a0
+  - aws-c-compression >=1.0.0,<1.1.0a0
   license: Apache-2.0
-  license_family: APACHE
   purls: []
   run_exports:
     weak:
-    - aws-c-http >=1.3.1,<1.4.0a0
-  size: 238250
-  timestamp: 1796542510513
+    - aws-c-http >=1.3.2,<1.4.0a0
+  size: 238534
+  timestamp: 1797039083269
 - conda: https://conda.anaconda.org/conda-forge/linux-64/aws-c-io-1.1.4-h7c2bdf1_2.conda
   sha256: 96d32efa56ea9e6e40a0e68d70e535453ffed979739c94d307595394a235b260
   md5: 0ea124a54e995b0afcc79767fb956dec
@@ -9016,7 +9015,7 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   purls:
-  - pkg:pypi/s3transfer?source=compressed-mapping
+  - pkg:pypi/s3transfer?source=hash-mapping
   run_exports: {}
   size: 77613
   timestamp: 1792497265490
