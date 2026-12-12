@@ -56,6 +56,7 @@ def build_aria2c_command(
         "--continue=true",
         "--allow-overwrite=true",
         "--user-agent=Wget/1.21.4",  # This is needed, otherwise Dropbox rejects download attempts
+        "--no-want-digest-header=true",  # Figshare rejects requests that carry aria2's Want-Digest header
         "--auto-file-renaming=false",
         "--max-tries=8",
         "--retry-wait=5",
