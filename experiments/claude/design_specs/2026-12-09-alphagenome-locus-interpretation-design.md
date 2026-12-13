@@ -38,15 +38,20 @@ interpretation of any kind.
 | Full per-variant PIP / alpha / mu, and purity | `pip.parquet`, `alpha.parquet`, `mu.parquet`, `purity.parquet` in the same output directory |
 | Threshold-based locus detection: greedy distance clumping, window merging, MHC exclusion | `mecfs_bio/build_system/task/protein_coloc/trait_loci.py` |
 | Broad UKBB LD block selection and download | `get_optimal_ukbb_ld_interval`, `get_ld_labels_and_matrix_task_for_genomic_interval_build_37` (`mecfs_bio/asset_generator/ukbb_broad_ld_matrix_generator.py`) |
-| DecodeME native GRCh38 sumstats, oriented so NEA = hg38 REF | `DECODE_ME_GWAS_1_BUILD_38_HARMONIZED` (`.../processed_gwas_data/decode_me_gwas_1_build_38_harmonized.py`) |
 | DecodeME b37 sumstats used for fine-mapping | `DECODE_ME_GWAS_1_37_ANNOVAR_DBSNP150_RSID_ASSIGNED.join_task` |
+| Genome build and reference orientation of a GWAS table | `genome_build` and `HarmonizationInfo` on the GWAS metas (`build_system/meta/`) |
+| Polars liftover | `liftover_variants` and the `hg19ToHg38` `ChainSegmentsTask` |
 | hg38 FASTA | `UCSC_HG38_INDEXED_FASTA` |
+| Credential conventions | `gh_token_config.yaml` (gitignored YAML read by `tasks.py`); the AWS shared-credentials profile named in `S3Endpoint`; `synapseclient.login()` reading the Synapse config file; external services exposed as `WF` capabilities (`build_system/wf/base_wf.py`) |
 | Gene identifiers (Ensembl ↔ HGNC ↔ UniProt) | `mecfs_bio/assets/reference_data/hgnc/hgnc_complete_set.py`, `ensembl_biomart/gene_thesaurus.py` |
 | Positive-control GWAS | IBD: `inflammatory_bowel_disease/liu_et_al_2023` (21q22 ETS2 example from the AG2 paper, Fig. 5a–b). Height: `height/yengo_2022` (SCUBE3 / rs2038740, Fig. 5l) |
 | Retry loop | `mecfs_bio/util/retry/call_with_retries.py` |
 
-The fine-mapping runs in **b37** because it uses the Broad UKBB LD panel. AG2 needs **hg38**.
-DecodeME was published in hg38 and lifted to b37 by gwaslab (`decode_me_gwas_1_sumstats_liftover_to_37.py`).
+AG2 needs **hg38**. Fine-mapping runs in whatever build its LD panel uses; today that is b37,
+because of the Broad UKBB LD panel. The pipeline treats every trait the same way: it reads the
+build of the fine-mapped table from its meta and brings the variants to hg38 from there. It never
+depends on whether a trait was published in hg37 or hg38, or on a second, native-hg38 copy of the
+summary statistics.
 
 ## Pipeline
 
@@ -56,14 +61,14 @@ DecodeME was published in hg38 and lifted to b37 by gwaslab (`decode_me_gwas_1_s
    [A0a] SusieRunsToFineMapTableTask              (writes the same table directly)
             │                                                │
             └──────────────► fine-map variant table ◄────────┘
-                               (b37, keyed by locus_id; the contract below)
+                     (fine-mapping build from meta, keyed by locus_id; the contract below)
                                          │
-[A] FineMapVariantsToHg38Task ─────────── DECODE_ME_GWAS_1_BUILD_38_HARMONIZED, hg38 FASTA
+[A] FineMapVariantsToHg38Task ─────────── liftover chain (if build ≠ hg38), hg38 FASTA
    │ hg38 variant table: locus_id, variant_id, chrom, pos38, ref, alt, cs, alpha, PIP,
    │                     beta_alt, sign_trusted, role (cs | background), locus_tier
    ▼
-[B] AlphaGenome2ScoreVariantsTask ────── condition panel (assets constant), API key (env)
-   │ long table: variant_id × condition × output_type × gene → raw_score, quantile_score, predicted ref expression
+[B] AlphaGenome2ScoreVariantsTask ────── condition panel (assets constant), WF scorer (API key from config file)
+   │ long table: variant_id × condition × scorer × track × gene → raw_score
    ▼
 [C] AlphaGenomeCredibleSetSummaryTask
    │ per locus × CS × gene × condition: alpha-weighted effect, P(call), direction vs trait, locus calibration
@@ -78,14 +83,18 @@ exploratory locus therefore never needs a new Task object.
 
 ### [A0] The fine-map variant table: the contract
 
-This is the only thing [A] consumes. It is a long parquet in **b37** coordinates, with one row per
-(locus, variant, credible-set membership):
+This is the only thing [A] consumes. It is a long parquet in the **fine-mapping build**, with one
+row per (locus, variant, credible-set membership). Its meta records that build and the
+`HarmonizationInfo` of the GWAS fed to SuSiE, copied by the producer from the input GWAS meta, so
+that NEA is known to be the REF of that build. [A] asserts both are present.
 
 | Column | Meaning |
 |--------|---------|
 | `locus_id` | Stable locus label, e.g. `chr1_174128548` (chrom + lead position). Use `LOCUS_ID_COL` from `constants/protein_coloc_constants.py` |
 | `locus_tier` | `Literal["genome_wide", "exploratory"]` |
-| chrom, pos, EA, NEA, rsID | gwaslab column constants, b37, as fed to SuSiE |
+| chrom, pos, EA, NEA, rsID | gwaslab column constants, in the fine-mapping build, as fed to SuSiE |
+| `beta` | Marginal effect of EA on the trait, as fed to SuSiE |
+| `sign_trusted` | Whether the input harmonization fixed this variant's strand. False for palindromic SNVs the harmonizer kept but could not resolve (spike S8) |
 | `pip` | SuSiE PIP |
 | `cs` | Credible-set label (`L1`, …), **null** for variants in no credible set |
 | `alpha` | Per-set posterior α_lv for that set, null when `cs` is null |
@@ -123,80 +132,124 @@ Produces the hg38, REF/ALT-oriented variant set to score.
 
   A locus with no qualifying credible set passes through with zero rows and a status entry, not an
   error.
-- **Mapping b37 → hg38.** Use the polars liftover from
-  `2026-12-09-polars-liftover-design.md`: the `liftover_variants` function with the
-  `hg19ToHg38` `ChainSegmentsTask`. Called as a function inside [A], since the input is a few
-  thousand rows. Then join exactly on (chrom, pos38, unordered alleles) against the hg38
-  harmonized table. That join also checks the lift-back: hg38 → b37 → hg38 is not guaranteed to
-  round-trip, and any credible-set variant that doesn't land on a native hg38 row fails loudly
-  instead of being scored at the wrong place.
+- **Mapping to hg38: one path for every trait.** [A] uses only the fine-map table, its meta, the
+  hg38 FASTA and, when needed, a liftover chain. It takes no trait-specific inputs.
+  1. **Positions.** Read the build from the table's meta. If it is not hg38, lift with the polars
+     liftover from `2026-12-09-polars-liftover-design.md` (`liftover_variants` with the
+     `ChainSegmentsTask` for that build pair), called as a function, since the input is a few
+     thousand rows. If it is already hg38, positions pass through unchanged. The chain is chosen by
+     a lookup on the build; nothing else in [A] depends on it.
+  2. **REF and ALT.** Read the hg38 base at each lifted position from the FASTA. Set REF to the
+     allele that matches it and ALT to the other. The liftover has already reverse-complemented the
+     alleles of variants on reverse-strand chain blocks.
+  3. **Effect direction.** `beta_alt = beta` if EA is ALT, else `−beta`. The beta is the same one
+     SuSiE used, so α, PIP and direction all come from one table. EA and ALT usually differ only
+     where the hg38 reference base differs from the fine-mapping build's.
+  4. **Strand trust.** `sign_trusted` is carried through from the contract. A variant with
+     `sign_trusted = false` keeps its magnitude scores but gets a null `beta_alt` and no
+     direction-of-effect call. This follows the repo rule that columns mean what they say: a null,
+     never a guessed sign.
 
-  Fail-fast assertions:
-  - every credible-set variant lifts with status `mapped`;
-  - it then matches exactly one hg38 row;
-  - REF matches the hg38 FASTA.
+  Fail-fast assertions, for every credible-set variant:
+  - when lifted, it gets status `mapped`;
+  - exactly one of its alleles matches the hg38 FASTA base.
 
   A credible-set variant with status `cross_chrom`, `span_broken` or `reverse_strand_indel` is a
   real edge case. Report it by name in the error rather than silently dropping it; if one occurs in
   practice, decide then whether to allow it explicitly. Background variants that fail to lift or
-  match may be dropped, but log the count per status. The hg38 sumstats Task is a parameter of
-  [A], because a positive-control trait needs its own hg38 table.
+  match may be dropped, but log the count per status.
 
-  Rejected alternative: joining on rsID against `DECODE_ME_GWAS_1_ASSIGN_RSIDS_BUILD_38`.
-  dbSNP 150 and the build-38 dbSNP release differ, so merged rsIDs would silently drop.
+  The FASTA check is what guards against a wrong position. The liftover itself was validated on the
+  full DecodeME table (0 position mismatches against UCSC and gwaslab, alleles checked against both
+  FASTAs; see the liftover design's Validation results). The positive controls then test the whole
+  chain, including orientation, end to end.
 
-  **Later simplification: no lift-back at all.** If the DecodeME hg38 → b37 chain is migrated to
-  `LiftoverTask`, the b37 tables carry the native hg38 coordinate as `LIFTOVER_SRC_POS`. If that
-  column survives harmonization, the rsID join and SuSiE's filtered GWAS table, the [A0] contract
-  can carry it, and [A] reads it directly: no liftover, with the exact join kept as a check. This
-  depends on the passthrough and result-change checks in the liftover design's Rollout section, so
-  v1 of [A] doesn't wait for it.
-
-  **Traits with no native hg38 table.** Height (Yengo 2022) is published in b37, so there is no
-  native hg38 table to join against; IBD (Liu 2023) is native hg38, like DecodeME. The hg38
-  sumstats Task is therefore optional in [A]. Without it:
-  - the lifted variants are checked only against the hg38 FASTA (REF must match one allele);
-  - `beta_alt` comes from the b37 REF-oriented table, flipped where the hg38 REF is the other
-    allele (rare: sites where the reference base differs between assemblies);
-  - `sign_trusted` follows the b37 harmonizer's palindrome resolution.
-
-  [A] keeps the lift-up path either way.
-- **Orientation.** Score ALT vs REF, where REF is the hg38 reference allele. Take `beta_alt` from the
-  hg38 harmonized table, because it is REF-oriented by construction.
-  - The with-palindromes runs keep strand-ambiguous SNVs. The hg38 harmonizer drops palindromes it
-    cannot orient from panel frequency.
-  - So add `sign_trusted: bool`. A credible-set variant absent from the harmonized table keeps its
-    magnitude scores but gets no direction-of-effect call.
-
-  This follows the repo rule that columns mean what they say: a null `beta_alt`, never a guessed
-  one.
-- **Indels.** AG2 scores indels through the API; only the precomputed panel is SNV-only. Keep them.
+  Rejected alternatives:
+  - *Joining against a native hg38 copy of the summary statistics* (the earlier sketch). It gave an
+    independent check of the lift, but only for traits published in hg38. It made [A] behave
+    differently per trait and needed a second sumstats Task per trait.
+  - *Joining on rsID.* dbSNP releases differ between builds, so merged rsIDs would silently drop.
+- **Indels.** AG2 scores indels through the API; only the precomputed panel is SNV-only. Keep them,
+  but [C] flags them, because the call thresholds were calibrated on SNVs.
 
 ### [B] AlphaGenome2ScoreVariantsTask
 
-Wraps the AG2 API. Facts from the docs as of client `alphagenome` 2.1.0 (2026-12-04); verify in
-spike S1.
+Wraps the AG2 API. Facts below were checked on 2026-12-13 against the client source on `main`
+(`src/alphagenome/models/v2/variant_scorers.py`, `dna_client.py`) and its
+`docs/source/variant_scoring.md`; confirm the installed version in spike S1.
 
 - Client: `alphagenome.models.v2.dna_client.create(api_key)`. Variants are
   `alphagenome.data.genome.Variant(chromosome, position, reference_bases, alternate_bases)`, scored
   on `variant.reference_interval.resize(dna_client.SEQUENCE_LENGTH_1MB)`.
-- `score_variant(s)` runs the recommended scorers per condition. The two to use are
-  `SC_GENE_EXPRESSION_DENOISED` (gene-level log fold change) and `ATAC`.
-  `variant_scorers.tidy_scores` yields a long pandas frame; convert it to polars at the boundary.
+- `score_variant(interval, variant, condition, variant_scorers)` takes one condition per call and
+  returns one `AnnData` per scorer. `variant_scorers.tidy_scores` flattens them into a long pandas
+  frame with a `raw_score` column; convert it to polars at the boundary.
 - Conditions are ontology CURIE strings such as `UBERON:0000178_CL:0001054`. `supported_conditions()`
   lists them with their observed / imputed status.
 - No published rate limits ("vary with demand"). Terms: non-commercial only, and outputs may not be
   used to train other models.
 
-Design:
+#### What a scorer is
 
-- **Interface for injection.** Define an ABC `VariantEffectScorer` in `build_system` with method
-  `score(variants, conditions) -> pl.DataFrame`. Implement `AlphaGenome2ApiScorer` for production
-  and a deterministic fake for unit tests. No monkeypatching.
-- **Credentials.** The API key comes from the `ALPHA_GENOME_API_KEY` environment variable, read
-  inside the production scorer's construction at execute time. Assert it is present with a clear
-  message. It never enters the asset, meta or logs.
-- **Condition panel.** A typed constant in `assets`: a tuple of `(curie, label, lineage)`.
+The model itself does not output a variant effect. For one sequence and one condition it outputs
+predicted *tracks*: for example per-base chromatin accessibility along the whole 1 Mb window, or a
+predicted expression level for every gene in it, each in several output channels. A **variant
+scorer** is the rule that turns the pair of REF and ALT predictions into a few numbers per variant.
+Each scorer fixes three things:
+
+1. **Which output** it reads (gene expression, accessibility, splicing, …).
+2. **A spatial mask**: which positions count. Either a window centred on the variant (501 bp for
+   bulk ATAC, 1201 bp for single-cell ATAC) or a gene annotation (the gene's exons, or the gene as a
+   whole for the single-cell expression heads).
+3. **An aggregation and comparison**: for example, sum the signal over the mask, take log2(x + 1),
+   then subtract REF from ALT (`DIFF_LOG2_SUM`).
+
+The result is one `raw_score` per (variant, scorer, output channel), and per gene for gene-masked
+scorers. A scorer is a summary rule, not a model: changing it changes what question is asked of the
+same predictions.
+
+The client ships `RECOMMENDED_VARIANT_SCORERS`, 23 preconfigured scorers. `score_variant` runs all
+the ones valid for the request if none are passed. We pass an explicit list instead, so the output
+is stable if the recommended set changes:
+
+| Scorer key | Class and settings | What `raw_score` means |
+|---|---|---|
+| `SC_GENE_EXPRESSION` | `GeneMaskLFCScorer`, `DIFF_SUM` | ln fold change of predicted gene expression, ALT vs REF: ln(ŷ_ALT + 0.001) − ln(ŷ_REF + 0.001) |
+| `SC_GENE_EXPRESSION_ACTIVE` | `GeneMaskActiveScorer` | Predicted baseline expression of the gene, ln(CPM + 0.001), for the more expressed allele. Used for the expression filter in [C] |
+| `SC_ATAC` | `CenterMaskScorer`, 1201 bp, `DIFF_LOG2_SUM` | log2 fold change of predicted single-cell accessibility around the variant |
+
+This corrects the earlier sketch, which named `SC_GENE_EXPRESSION_DENOISED` and bulk `ATAC`:
+- The client accepts `SC_GENE_EXPRESSION_DENOISED` only with expression conditioning (a
+  user-supplied scRNA-seq profile), not with a reference condition. It belongs to the
+  expression-conditioning follow-up, not v1.
+- `SC_ATAC` is the single-cell accessibility head, so it matches the cell-type conditions.
+
+The client docs say the v2 raw scores are uncalibrated. The earlier sketch's `quantile_score`
+column is dropped; `tidy_scores` adds it only "when applicable".
+
+#### Design
+
+- **Interface for injection.** Define an ABC `VariantEffectScorer` in `build_system/wf/` with
+  method `score(variants, conditions) -> pl.DataFrame`. Add it to `WF` as a capability with a
+  `make_wf` parameter, like `synapse_downloader` and `s3_access`. The Task reaches the API only
+  through `wf`. Implement `AlphaGenome2ApiScorer` for production and a deterministic fake for unit
+  tests. No monkeypatching.
+- **Credentials.** Follow the repo's existing pattern: credentials live in a text config file
+  outside version control, and Tasks never hold them.
+  - The key lives in a gitignored YAML file at the repo root, `alphagenome_config.yaml`, with one
+    entry `ALPHAGENOME_API_KEY: <key>`. This mirrors `gh_token_config.yaml`. Add it to
+    `.gitignore` next to that file.
+  - The file name is a repo-relative path, so its constant lives in
+    `mecfs_bio/analysis/runner/default_runner.py`, not in `build_system`. The runner passes the
+    path to `make_wf`, which gives it to `AlphaGenome2ApiScorer`.
+  - The scorer reads the file lazily, on the first API call, so runs that never touch AG2 don't
+    need it. A missing file or key fails with a message naming the file and the expected entry.
+  - The key never enters a Task field, the asset, the meta, the sidecar or a log line.
+- **Condition panel.** A typed constant in `assets`: a tuple of attrs objects,
+  `AlphaGenomeCondition(curie: str, label: str, lineage: ConditionLineage)`. `ConditionLineage` is
+  a `Literal` alias in `constants` (for example `"immune"`, `"brain"`, `"muscle"`, …), so [B] and
+  [C] type against the same vocabulary. `__attrs_post_init__` asserts the CURIE has the
+  `UBERON:…_CL:…` shape. A tuple, rather than a list, keeps the constant immutable.
   - *Tier 1, ~30 conditions:* blood immune subsets (CD14/CD16 monocytes, naive/memory CD4, Treg,
     CD8, MAIT, NK, B, pDC, cDC); brain (microglia, astrocytes, oligodendrocytes, excitatory and
     inhibitory neurons, hypothalamic neurons if present); skeletal muscle; vascular endothelium;
@@ -220,8 +273,9 @@ Design:
   hours and the build system writes the asset only on completion. So checkpoint finished
   (variant, condition) batches to the Task's scratch directory and skip them on restart. This
   matters more for the exploratory chain, which is one Task over many loci.
-- **Output.** A long parquet of variant_id, condition, output_type, gene_id (Ensembl), gene_name,
-  raw_score, quantile_score and predicted reference expression. Add a sidecar JSON with the client
+- **Output.** A long parquet of variant_id, condition, scorer, output channel (track name and
+  strand), gene_id (Ensembl), gene_name and raw_score. Keep every channel; [C] chooses among them.
+  Add a sidecar JSON with the client
   version, scorer names, date and panel hash. **The model behind the API can change server-side**,
   so outputs are not bit-reproducible. The build cache won't notice (task code and remote state
   aren't in the trace), so the sidecar is the provenance record. Join genes by Ensembl ID, never by
@@ -229,31 +283,151 @@ Design:
 
 ### [C] AlphaGenomeCredibleSetSummaryTask
 
-Turns per-variant scores into per–credible-set mechanism hypotheses.
+Turns per-variant scores into per–credible-set mechanism hypotheses. It answers, for each credible
+set: if the causal variant is one of these, which gene does AG2 say it changes, in which cell type,
+in which direction, and is that more than any variant in the region would show?
 
-- **Call definition**, from the AG2 GWAS-panel calibration (Fig. 5d): |LFC| > 0.1 **and** predicted
-  reference expression log(CPM+1) > 1.5 in that condition. Keep both thresholds as parameters.
-- **Posterior-weighted effect.** For credible set l, gene g and condition c:
+#### Symbols
 
-  E_l[Δ_gc] = Σ_v α_lv · s_vgc,  P_l(call_gc) = Σ_v α_lv · 1[call_vgc]
+Indices:
 
-  Use SuSiE's per-set α_l, not the PIP: α_l is the posterior over which variant carries single
-  effect l, so it sums to 1 within the set. If the set was restricted to members, renormalise α
-  over them and report the mass that was dropped.
-- **Direction.** For credible-set variants with `sign_trusted`:
+- $l$: a SuSiE credible set (one "single effect") at a locus.
+- $v$: a variant.
+- $g$: a gene within the 1 Mb window around $v$ (protein-coding, GENCODE, Ensembl ID).
+- $c$: a condition (cell type) in the panel.
+- $j$: an output channel of the single-cell expression head (assay chemistry, suspension type,
+  strand; only channels on $g$'s strand are used).
 
-  dir_l(g, c) = sign(β_alt) · sign(s_vgc)
+Sets:
 
-  If the ALT allele raises risk and raises expression, higher dosage of g is predicted to raise
-  risk. Report the α-weighted agreement across the set; flag sets whose top variants disagree.
-- **Locus calibration.** For each (g, c), compare the call rate among credible-set variants
-  (α-weighted) with the call rate among background variants. A gene–cell pair called equally often
-  for low-PIP neighbours is a property of the region, not evidence of a causal mechanism. Report the
-  enrichment ratio with a simple exact-test p-value, framed as descriptive. For exploratory loci
-  this column is what any write-up must lead with (see caveats).
+- $S_l$: the scored members of credible set $l$ (after the `min_purity` filter in [A]).
+- $B$: the background variants scored at the same locus (PIP < 0.01, sampled in [A]).
+
+Quantities from SuSiE and the GWAS:
+
+- $\alpha_{lv}$: SuSiE's posterior probability that $v$ is the causal variant of single effect
+  $l$. Over all variants at the locus, $\sum_v \alpha_{lv} = 1$.
+- $\tilde\alpha_{lv}$: $\alpha_{lv}$ renormalised over the scored members,
+  $\tilde\alpha_{lv} = \alpha_{lv} / \sum_{u \in S_l} \alpha_{lu}$. The dropped mass
+  $1 - \sum_{u \in S_l} \alpha_{lu}$ is reported alongside (at least 0.05 by construction of a 95%
+  credible set, more if members failed to map).
+- $\beta^{\mathrm{alt}}_v$: the marginal GWAS effect of the ALT allele of $v$ on the trait (log
+  odds ratio for ME/CFS), from [A]; null when `sign_trusted` is false.
+
+Quantities from AG2 ([B]):
+
+- $s_{vgcj}$: the `SC_GENE_EXPRESSION` raw score, the natural-log fold change of $g$'s predicted
+  expression in condition $c$ and channel $j$, ALT vs REF. Positive means ALT raises expression.
+- $a_{vgcj}$: the `SC_GENE_EXPRESSION_ACTIVE` raw score, the predicted baseline expression of $g$,
+  $\ln(\mathrm{CPM} + 0.001)$, for the more expressed allele.
+- $\tau_s$, $\tau_a$: the two call thresholds, on effect size and on baseline expression (below).
+
+#### Terms
+
+- **Call.** AG2 *calls* the triple $(v, g, c)$ when at least one channel shows an effect large
+  enough on a gene expressed enough to matter:
+
+  $$
+  \mathrm{call}_{vgc} = \mathbb{1}\left[\, \exists\, j:\ |s_{vgcj}| > \tau_s \ \text{and}\ a_{vgcj} > \tau_a \,\right]
+  $$
+
+- **Selected channel and score.** Among channels that pass both thresholds, keep the one with the
+  largest $|s_{vgcj}|$, as the AG2 paper does; call its score $s_{vgc}$. If none passes, take the
+  channel with the largest $|s_{vgcj}|$ among those with $a_{vgcj} > \tau_a$, and set
+  $s_{vgc} = 0$ if no channel is expressed. The chosen channel is kept as a column, so a reader can
+  see which assay the call rests on.
+- **Expected effect** of credible set $l$ on $(g, c)$: the predicted effect of the causal variant,
+  averaged over SuSiE's uncertainty about which member it is. It uses no thresholds.
+
+  $$
+  E_l[\Delta_{gc}] = \sum_{v \in S_l} \tilde\alpha_{lv}\, s_{vgc}
+  $$
+
+- **Call probability**: the posterior probability that the causal variant of $l$ is one AG2 calls
+  for $(g, c)$.
+
+  $$
+  P_l(\mathrm{call}_{gc}) = \sum_{v \in S_l} \tilde\alpha_{lv}\, \mathrm{call}_{vgc}
+  $$
+
+- **Call rate** of a group of variants for $(g, c)$: the fraction of the group that AG2 calls. For
+  a credible set the α-weighted fraction is $P_l(\mathrm{call}_{gc})$. For the background it is the
+  plain fraction:
+
+  $$
+  r_B(g, c) = \frac{k_B(g, c)}{|B|}, \qquad k_B(g, c) = \sum_{v \in B} \mathrm{call}_{vgc}
+  $$
+
+- **Background enrichment**: how much more often the credible set is called than its low-PIP
+  neighbours. A pseudocount keeps it finite when no background variant is called:
+
+  $$
+  \mathrm{enr}_l(g, c) = \frac{P_l(\mathrm{call}_{gc})}{(k_B(g, c) + 0.5) / (|B| + 1)}
+  $$
+
+  A gene–cell pair called as often for background variants as for the credible set reflects the
+  region (a strongly regulated gene, a dense enhancer cluster), not a causal mechanism. Report a
+  Fisher exact p-value on the unweighted 2×2 table (called / not called × member / background) as
+  a descriptive number only: members of a credible set are in strong LD, so they are not
+  independent draws. For exploratory loci this column leads any write-up (see caveats).
+- **Direction of effect.** For a member $v$ with `sign_trusted`:
+
+  $$
+  d_{vgc} = \operatorname{sign}(\beta^{\mathrm{alt}}_v) \cdot \operatorname{sign}(s_{vgc})
+  $$
+
+  $d = +1$ means that if $v$ is causal, higher expression of $g$ in $c$ goes with higher risk; $-1$
+  means lower. Each variant uses its own β and its own score. This matters because members are in
+  LD with each other in either phase: the ALT of one member may travel with the REF of another, so
+  their β signs can differ even though they tag the same signal. Under the hypothesis "$v$ is
+  causal", $v$'s own marginal β estimates the causal effect.
+- **Direction agreement** of set $l$: the α-weighted mean direction over called, trusted members,
+
+  $$
+  D_l(g, c) = \frac{\sum_{v \in C_l} \tilde\alpha_{lv}\, d_{vgc}}{\sum_{v \in C_l} \tilde\alpha_{lv}},
+  \qquad C_l = \{ v \in S_l : \mathrm{call}_{vgc} = 1,\ \texttt{sign\_trusted}_v \}
+  $$
+
+  It lies in $[-1, 1]$; null when $C_l$ is empty. Values near ±1 mean the plausible causal
+  variants agree; values near 0 flag a set whose top variants disagree.
+
+#### The two thresholds
+
+Defaults: $\tau_s = 0.1$ and $\tau_a = 1.25$. These are the AG2 paper's call rule, $|\mathrm{LFC}| >
+0.1$ and $\log(\mathrm{CPM} + 1) > 1.5$; the client docs give 1.25 as the same expression cutoff
+on the API's $\ln(\mathrm{CPM} + 0.001)$ scale. The paper calibrated them on TenK10K fine-mapped
+single-cell eQTLs (PIP > 0.9) in 26 blood immune conditions, where they gave about 280-fold
+enrichment of calls for fine-mapped eQTLs over background variants.
+
+They decide every thresholded output of [C]:
+- which triples are calls, and therefore $P_l(\mathrm{call}_{gc})$, $r_B$ and the enrichment;
+- which channel is selected for $s_{vgc}$;
+- which members enter the direction agreement $D_l$;
+- the "called" marker on the [D] heatmaps.
+
+$E_l[\Delta_{gc}]$ does not use them, so it is the threshold-free view of the same scores.
+
+They are parameters, not constants, for three reasons:
+1. **Calibration covers blood only.** The 26 TenK10K conditions are peripheral blood immune cells.
+   For brain, muscle or endothelium the cutoffs are borrowed, not calibrated. A second run at a
+   looser setting shows whether a result depends on that choice.
+2. **The paper and docs use a second level.** The client docs class $|\mathrm{LFC}| > 0.05$ as
+   "tentative" and $> 0.10$ as "strong", and the paper uses 0.05 to corroborate a call in related
+   conditions. A sensitivity run at $\tau_s = 0.05$ reports which DecodeME results survive only at
+   the looser level.
+3. **Positive controls check them.** The IBD (ETS2) and height (SCUBE3) loci should be called at
+   the defaults. If they are not, the thresholds, not the biology, are the first suspect.
+
+The thresholds were calibrated on SNVs. The client docs warn that indel scores follow a broader
+distribution, so SNV cutoffs do not transfer. Indel calls carry an `is_indel` flag, and the
+summary reports when a top call rests on an indel.
+
+#### Outputs and cross-reference
+
 - **Outputs** (with `locus_id` and `locus_tier` on every row):
-  - a ranked table per credible set with columns cs, gene, condition, lineage, E[Δ],
-    P(call), direction, enrichment vs background, top variant, alpha of top variant;
+  - a ranked table per credible set with columns cs, gene, condition, lineage, $E_l[\Delta_{gc}]$,
+    $P_l(\mathrm{call}_{gc})$, $D_l(g, c)$, background enrichment and its p-value, dropped α mass,
+    top variant, $\tilde\alpha$ of the top variant, its selected channel and `is_indel`;
   - a compact cross-locus summary;
   - a locus status table: scored, no qualifying credible set, failed mapping.
 
@@ -377,9 +551,10 @@ loci with the existing per-locus generator and feed them through [A0a].
 - Task-level unit tests with the fake scorer:
   - [A0a] concatenates two tiny synthetic SuSiE output directories into the contract, including a
     variant in no credible set and a variant in two sets;
-  - [A] maps a small synthetic b37 table onto a synthetic hg38 table, including a palindrome that
-    loses `sign_trusted`, and a locus with no qualifying credible set that passes through as a
-    status row;
+  - [A] lifts a small synthetic b37 table onto a synthetic hg38 FASTA, including a variant whose
+    EA is the hg38 REF (so `beta_alt` flips), a variant with `sign_trusted = false` (null
+    `beta_alt`), an input already in hg38 (positions pass through), and a locus with no
+    qualifying credible set that passes through as a status row;
   - [B] checkpoint/resume (a fake that fails mid-run, then completes);
   - [C] the α-weighting and direction rule on a hand-computable example.
 - Add-on: inject the LD source behind an ABC (production = Broad download; test = in-memory
@@ -401,8 +576,9 @@ loci with the existing per-locus generator and feed them through [A0a].
 
 - **S1 – install and smoke test:** add the dependency, `pixi lock`, and score one variant in one
   condition. Record:
-  - the actual `score_variants` signature (does it take a list of conditions?);
-  - the output columns;
+  - that the installed client matches the source read on 2026-12-13 (`score_variant` takes one
+    condition; the three scorers in [B] exist with those settings);
+  - the `tidy_scores` columns, in particular how output channel and strand are named;
   - whether gene IDs are versioned Ensembl IDs;
   - that coordinates are GRCh38.
 - **S2 – throughput:** time about 100 calls (sequential and modestly concurrent), note any quota
@@ -422,6 +598,10 @@ loci with the existing per-locus generator and feed them through [A0a].
   Count loci, MHC exclusions and loci whose window cannot fit a Broad LD block. Also time one
   locus's LD download plus SuSiE fit. This sets the `max_loci` default and tells whether the add-on
   runs in minutes or hours.
+- **S8 – strand trust in the input:** check how `GenomeReferenceHarmonizationTask` marks
+  palindromic SNVs it kept but could not resolve (`keep_unresolved_palindromes`), and whether that
+  mark survives to SuSiE's filtered GWAS table. If it does not, add a column so the [A0] producers
+  can set `sign_trusted` without guessing.
 
 ## Open questions
 
