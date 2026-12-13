@@ -106,7 +106,11 @@ class MagmaGeneSetAnalysisTask(Task):
             gene_set_or_covar_path = (
                 gene_set_or_covar_asset.path / self.gene_set_or_covar_task.path_in_dir
             )
-        if empty_gene_set_file(gene_set_or_covar_path, model_params=self.model_params):
+        if empty_gene_set_file(
+            gene_set_or_covar_path,
+            model_params=self.model_params,
+            set_or_covar=self.set_or_covar,
+        ):
             pd.DataFrame({MAGMA_VARIABLE_COLUMN: [], MAGMA_P_COLUMN: []}).to_csv(
                 out_dir / (GENE_SET_ANALYSIS_OUTPUT_STEM_NAME + ".gsa.out"),
                 sep="\t",
@@ -177,17 +181,34 @@ class MagmaGeneSetAnalysisTask(Task):
 
 
 def empty_gene_set_file(
-    gene_set_file_path: Path, model_params: ModelParams | None
+    gene_set_file_path: Path,
+    model_params: ModelParams | None,
+    set_or_covar: SetOrCovar,
 ) -> bool:
     """
     Check if the gene set file contains no gene sets.   This can occur if we perform pre-filtering on gene sets
     In the case of a joint pairs model, we need at least 2 gene sets
     """
+    min_gene_sets = 1 if (model_params is None or (not model_params.joint_pairs)) else 2
+    if set_or_covar == "set":
+        num_gene_sets = _count_gene_sets_in_set_file(gene_set_file_path)
+    elif set_or_covar == "covar":
+        num_gene_sets = _count_gene_sets_in_covar_file(gene_set_file_path)
+    return num_gene_sets < min_gene_sets
 
-    lim = (
-        1 if (model_params is None or (not model_params.joint_pairs)) else 2
-    )  # the first column is the "GENE" column, so to have 1 gene set we need two columns, and to have two gene sets we need three
+
+def _count_gene_sets_in_set_file(gene_set_file_path: Path) -> int:
+    """
+    A file for --set-annot has one gene set per line: the name of the set, then its genes.
+    Lines differ in length, so the file cannot be read as a table.
+    """
+    with open(gene_set_file_path) as f:
+        return sum(1 for line in f if line.strip())
+
+
+def _count_gene_sets_in_covar_file(gene_set_file_path: Path) -> int:
+    """
+    A file for --gene-covar is a table: a "GENE" column, then one column per gene set.
+    """
     df = pd.read_csv(gene_set_file_path, sep=r"\s+")
-    if len(df.columns) <= lim:
-        return True
-    return False
+    return len(df.columns) - 1
