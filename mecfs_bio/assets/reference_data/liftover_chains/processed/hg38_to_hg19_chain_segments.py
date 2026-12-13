@@ -11,5 +11,5 @@ HG38_TO_HG19_CHAIN_SEGMENTS = ChainSegmentsTask.create(
     asset_id="hg38_to_hg19_chain_segments",
     chain_file_task=UCSC_HG38_TO_HG19_CHAIN,
     source_build="38",
-    target_build="19",
+    destination_build="19",
 )

@@ -47,7 +47,7 @@ from mecfs_bio.build_system.task.liftover.liftover_variants import (
     assert_liftover_input_schema,
     drop_failed_unless_kept,
     lift_with_status,
-    mark_target_collisions,
+    mark_destination_collisions,
 )
 from mecfs_bio.build_system.task.pipes.identity_pipe import IdentityPipe
 from mecfs_bio.build_system.wf.base_wf import WF
@@ -85,7 +85,7 @@ class LiftoverStatusCounts:
 
 @frozen(slots=True)
 class ChromosomeLiftover:
-    """The rows to write for one target chromosome, and the number of rows with each status."""
+    """The rows to write for one destination chromosome, and the number of rows with each status."""
 
     kept: pl.DataFrame
     counts: Mapping[LiftoverStatus, int]
@@ -94,14 +94,14 @@ class ChromosomeLiftover:
 @frozen(slots=True)
 class LiftoverTask(Task):
     """
-    Lifts the table of source_task from chain_task.source_build to chain_task.target_build.
+    Lifts the table of source_task from chain_task.source_build to chain_task.destination_build.
     The output keeps every input column and adds the source coordinates; see liftover_variants
     for the per-row statuses. Fails if fewer than options.min_mapped_fraction of the input
     rows map.
 
-    Target collisions are detected within each per-chromosome call. With allow_cross_chrom,
+    Destination collisions are detected within each per-chromosome call. With allow_cross_chrom,
     rows can also collide with rows from another source chromosome. A first pass then collects
-    the few rows that change chromosome, and each is lifted together with its target
+    the few rows that change chromosome, and each is lifted together with its destination
     chromosome's rows, so these collisions are marked too.
     """
 
@@ -143,10 +143,10 @@ class LiftoverTask(Task):
         options: LiftoverOptions = LiftoverOptions(),
     ) -> "LiftoverTask":
         """Build the Task; trait and project come from the source meta, and the output build
-        is the chain's target build.
+        is the chain's destination build.
 
         The source meta must record a genome build equal to the chain's source build. The
-        output has no harmonization_info: the target build's reference alleles are not
+        output has no harmonization_info: the destination build's reference alleles are not
         checked, so run GenomeReferenceHarmonizationTask next.
         """
         source_meta = source_task.meta
@@ -172,7 +172,7 @@ class LiftoverTask(Task):
                 project=source_meta.project,
                 sub_dir="processed",
                 read_spec=DataFrameReadSpec(DataFrameParquetFormat()),
-                genome_build=chain_task.target_build,
+                genome_build=chain_task.destination_build,
                 harmonization_info=None,
             ),
             source_task=source_task,
@@ -207,7 +207,7 @@ def _chromosomes_present(source: pl.LazyFrame, columns: LiftoverColumns) -> list
 
 def _is_moved(columns: LiftoverColumns) -> pl.Expr:
     """
-    Return an expression that is true for mapped rows whose target chromosome differs from
+    Return an expression that is true for mapped rows whose destination chromosome differs from
     their source chromosome.
     """
     return (pl.col(LIFTOVER_STATUS_COL) == "mapped") & (
@@ -223,7 +223,7 @@ def _rows_changing_chromosome(
     options: LiftoverOptions,
 ) -> pl.DataFrame | None:
     """
-    Return every lifted row whose target is on another chromosome, if allow_cross_chrom is set.
+    Return every lifted row whose destination is on another chromosome, if allow_cross_chrom is set.
     For the UCSC chains there are a few thousand such rows at most. Return None if
     allow_cross_chrom is not set, since then no row changes chromosome.
     """
@@ -248,19 +248,19 @@ def _lift_chromosomes_to_parquet(
     options: LiftoverOptions,
     out_path: Path,
 ) -> LiftoverStatusCounts:
-    """Lift one target chromosome at a time and append its kept rows to out_path.
+    """Lift one destination chromosome at a time and append its kept rows to out_path.
 
     The writer is opened on the first chromosome, whose schema every later chromosome shares.
     The output is always written, with zero rows when no chromosome keeps any.
     """
-    targets = sorted(
+    destination_chroms = sorted(
         set(chromosomes) | set(() if moved is None else moved[columns.chrom].to_list())
     )
     counts = LiftoverStatusCounts(counts={})
     writer: pyarrow.parquet.ParquetWriter | None = None
     try:
-        for chrom in targets:
-            lifted = _lift_target_chromosome(
+        for chrom in destination_chroms:
+            lifted = _lift_destination_chromosome(
                 source, chrom, moved, segments, columns, options
             )
             counts = counts.add(lifted.counts)
@@ -294,7 +294,7 @@ def _lift_source_chromosome(
     return lift_with_status(variants, segments, columns, options)
 
 
-def _lift_target_chromosome(
+def _lift_destination_chromosome(
     source: pl.LazyFrame,
     chrom: int,
     moved: pl.DataFrame | None,
@@ -305,12 +305,12 @@ def _lift_target_chromosome(
     """
     Return the output rows that belong to chromosome chrom, with their status counts. These are
     the rows lifted from chrom, except those that moved to another chromosome, plus the rows
-    moved onto chrom from other chromosomes. Target collisions between the two groups are
+    moved onto chrom from other chromosomes. Destination collisions between the two groups are
     marked.
     """
     with_status = _lift_source_chromosome(source, chrom, segments, columns, options)
     if moved is not None:
-        with_status = mark_target_collisions(
+        with_status = mark_destination_collisions(
             pl.concat(
                 [
                     with_status.filter(~_is_moved(columns)),

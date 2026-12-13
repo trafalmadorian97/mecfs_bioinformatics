@@ -18,6 +18,10 @@ Checks, each asserting its conclusion:
 
 Run:
     pixi r python experiments/claude/liftover/validate_polars_liftover.py 2>&1 | tee experiments/claude/logs/validate_polars_liftover.log
+
+Results are recorded in the "Validation results" section of
+experiments/claude/design_specs/2026-12-09-polars-liftover-design.md. The status called
+target_collision there was later renamed destination_collision; the counts are unchanged.
 """
 
 import hashlib
@@ -290,7 +294,7 @@ def check_against_gwaslab(lifted: pl.DataFrame, gwaslab: pl.DataFrame) -> bool:
         "span_broken",
         "reverse_strand_indel",
         "unsupported_chrom",
-        "target_collision",
+        "destination_collision",
     ]
     one_sided = joined.filter(ours_mapped != in_gwaslab).with_columns(
         pl.when(status.is_null())

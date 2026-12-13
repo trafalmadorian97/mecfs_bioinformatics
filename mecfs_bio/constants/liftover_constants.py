@@ -14,7 +14,7 @@ LiftoverStatus = Literal[
     "span_broken",
     "cross_chrom",
     "reverse_strand_indel",
-    "target_collision",
+    "destination_collision",
     "mapped",
 ]
 """Per-row liftover outcome. Listed in priority order: a row takes the first that applies."""
@@ -30,9 +30,9 @@ SUPPORTED_LIFTOVER_CHROMS: frozenset[int] = frozenset(range(1, 24))
 CHAIN_SRC_CHROM_COL = "src_chrom"
 CHAIN_SRC_START_COL = "src_start"
 CHAIN_SRC_END_COL = "src_end"
-CHAIN_TGT_CONTIG_COL = "tgt_contig"
-CHAIN_TGT_CHROM_COL = "tgt_chrom"
-CHAIN_TGT_START_COL = "tgt_start"
+CHAIN_DST_CONTIG_COL = "dst_contig"
+CHAIN_DST_CHROM_COL = "dst_chrom"
+CHAIN_DST_START_COL = "dst_start"
 CHAIN_REVERSE_COL = "reverse"
 CHAIN_ID_COL = "chain_id"
 CHAIN_SCORE_COL = "chain_score"

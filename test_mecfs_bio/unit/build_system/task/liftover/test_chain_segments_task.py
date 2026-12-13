@@ -36,7 +36,7 @@ _CHAIN_FILE_TASK = FakeTask(
 def test_chain_segments_task_round_trips_through_parquet(tmp_path: Path) -> None:
     chain_path = write_chain(tmp_path / "c.chain", FORWARD_TWO_BLOCKS)
     task = ChainSegmentsTask.create(
-        "segments", _CHAIN_FILE_TASK, source_build="19", target_build="38"
+        "segments", _CHAIN_FILE_TASK, source_build="19", destination_build="38"
     )
 
     def fetch(asset_id: AssetId) -> Asset:
@@ -52,8 +52,8 @@ def test_chain_segments_task_round_trips_through_parquet(tmp_path: Path) -> None
     )
 
 
-def test_same_source_and_target_build_is_refused() -> None:
+def test_same_source_and_destination_build_is_refused() -> None:
     with pytest.raises(AssertionError):
         ChainSegmentsTask.create(
-            "segments", _CHAIN_FILE_TASK, source_build="19", target_build="19"
+            "segments", _CHAIN_FILE_TASK, source_build="19", destination_build="19"
         )

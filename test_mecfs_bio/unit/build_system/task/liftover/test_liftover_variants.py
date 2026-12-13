@@ -6,7 +6,7 @@ from mecfs_bio.build_system.task.liftover.liftover_variants import (
     LiftoverOptions,
     lift_with_status,
     liftover_variants,
-    mark_target_collisions,
+    mark_destination_collisions,
 )
 from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_BETA_COL,
@@ -33,7 +33,7 @@ from test_mecfs_bio.unit.build_system.task.liftover.liftover_fixtures import (
 )
 
 
-def _target(out: pl.DataFrame) -> tuple[int, str, str]:
+def _destination(out: pl.DataFrame) -> tuple[int, str, str]:
     return (
         out[GWASLAB_POS_COL][0],
         out[GWASLAB_EFFECT_ALLELE_COL][0],
@@ -49,13 +49,13 @@ def test_forward_block_first_and_last_base() -> None:
 
 def test_reverse_snv_position_and_complement() -> None:
     out = lift([snv(1, 301, ea="A", nea="G")])  # src0 300 -> 750 + (349 - 300) = 799
-    assert _target(out) == (800, "T", "C")
+    assert _destination(out) == (800, "T", "C")
     assert out[LIFTOVER_REVERSE_COL].to_list() == [True]
 
 
 def test_reverse_mnp_takes_last_base_position() -> None:
     out = lift([mnp(1, 301, ea="AC", nea="GT")])  # end0 301 -> 798 -> pos 799
-    assert _target(out) == (799, "GT", "AC")
+    assert _destination(out) == (799, "GT", "AC")
 
 
 def test_statuses() -> None:
@@ -79,7 +79,7 @@ def test_statuses() -> None:
     ]
 
 
-def test_failed_rows_have_null_target_and_keep_source() -> None:
+def test_failed_rows_have_null_destination_and_keep_source() -> None:
     out = lift([snv(1, 155)], keep_failed=True)
     row = out.row(0, named=True)
     assert row[GWASLAB_CHROM_COL] is None
@@ -121,7 +121,7 @@ def test_uncomplementable_allele_on_reverse_block_fails() -> None:
 
 def test_lowercase_reverse_alleles_are_uppercased_and_complemented() -> None:
     out = lift([snv(1, 301, ea="a", nea="g")])
-    assert _target(out)[1:] == ("T", "C")
+    assert _destination(out)[1:] == ("T", "C")
 
 
 @pytest.mark.parametrize("pos", [None, 0])
@@ -145,14 +145,14 @@ def test_min_mapped_fraction_must_be_a_fraction() -> None:
         LiftoverOptions(min_mapped_fraction=0.0)
 
 
-def test_target_collision_drops_every_row_of_the_group() -> None:
-    # src0 100 and 600 both lift to chr1 500; same alleles, so the same target variant
+def test_destination_collision_drops_every_row_of_the_group() -> None:
+    # src0 100 and 600 both lift to chr1 500; same alleles, so the same destination variant
     out = lift([snv(1, 101), snv(1, 601), snv(1, 102)], keep_failed=True)
-    assert statuses(out) == ["target_collision", "target_collision", "mapped"]
+    assert statuses(out) == ["destination_collision", "destination_collision", "mapped"]
     assert out[GWASLAB_POS_COL].to_list() == [None, None, 502]
 
 
-def test_same_target_position_with_different_alleles_both_map() -> None:
+def test_same_destination_position_with_different_alleles_both_map() -> None:
     out = lift([snv(1, 101, ea="A", nea="G"), snv(1, 601, ea="C", nea="G")])
     assert out[GWASLAB_POS_COL].to_list() == [501, 501]
 
@@ -180,8 +180,8 @@ def test_marking_collisions_across_calls_restores_input_alleles() -> None:
         LiftoverColumns(),
         LiftoverOptions(),
     )
-    marked = mark_target_collisions(pl.concat([one, one]), LiftoverColumns())
-    assert statuses(marked) == ["target_collision", "target_collision"]
+    marked = mark_destination_collisions(pl.concat([one, one]), LiftoverColumns())
+    assert statuses(marked) == ["destination_collision", "destination_collision"]
     assert marked[GWASLAB_POS_COL].to_list() == [None, None]
     assert marked[GWASLAB_EFFECT_ALLELE_COL].to_list() == ["A", "A"]
     assert marked[GWASLAB_NON_EFFECT_ALLELE_COL].to_list() == ["G", "G"]

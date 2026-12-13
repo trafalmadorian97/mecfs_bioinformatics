@@ -2,7 +2,7 @@
 
 Chain header fields: chain score tName tSize tStrand tStart tEnd qName qSize qStrand qStart
 qEnd id; then data lines "size dt dq" and a final "size". The t side is the source build and
-the q side the target build. See https://genome.ucsc.edu/goldenPath/help/chain.html.
+the q side the destination build. See https://genome.ucsc.edu/goldenPath/help/chain.html.
 """
 
 import tempfile
@@ -50,7 +50,7 @@ from mecfs_bio.constants.gwaslab_constants import (
 )
 from mecfs_bio.constants.liftover_constants import LIFTOVER_STATUS_COL
 
-# chr1 [100, 150) -> chr1 500, gap of 10 on the source and 20 on the target,
+# chr1 [100, 150) -> chr1 500, gap of 10 on the source and 20 on the destination,
 # then chr1 [160, 230) -> chr1 570.
 FORWARD_TWO_BLOCKS = """chain 100 chr1 1000 + 100 230 chr1 1000 + 500 640 1
 50 10 20
@@ -58,7 +58,7 @@ FORWARD_TWO_BLOCKS = """chain 100 chr1 1000 + 100 230 chr1 1000 + 500 640 1
 
 """
 
-# chr1 [300, 350) on the reverse target strand, q start 200: forward target start
+# chr1 [300, 350) on the reverse destination strand, q start 200: forward destination start
 # 1000 - (200 + 50) = 750.
 REVERSE_ONE_BLOCK = """chain 100 chr1 1000 + 300 350 chr1 1000 - 200 250 2
 50
@@ -106,10 +106,10 @@ INCONSISTENT_END = FORWARD_TWO_BLOCKS.replace("+ 100 230 chr1", "+ 100 240 chr1"
 
 # 0-based half-open source blocks on chr1:
 #   [100, 150) -> chr1 500 forward; gap [150, 160); [160, 230) -> chr1 570 forward
-#   [300, 350) -> chr1 reverse, forward target start 1000 - (200 + 50) = 750
+#   [300, 350) -> chr1 reverse, forward destination start 1000 - (200 + 50) = 750
 #   [400, 420) -> chr2 10 forward
 #   [450, 470) -> chr6_GL000250v2_alt 0 forward
-#   [600, 620) -> chr1 500 forward, the same target as [100, 120)
+#   [600, 620) -> chr1 500 forward, the same destination as [100, 120)
 TOY_CHAIN = (
     FORWARD_TWO_BLOCKS
     + REVERSE_ONE_BLOCK
@@ -190,7 +190,7 @@ def statuses(lifted: pl.DataFrame) -> list[str]:
 
 
 # TOY_CHAIN plus chrX [100, 200) -> chrX 300 forward, and chr2 [10, 30) -> chr2 10, the same
-# target as chr1 [400, 420).
+# destination as chr1 [400, 420).
 TOY_CHAIN_WITH_X = (
     TOY_CHAIN
     + """chain 50 chrX 1000 + 100 200 chrX 1000 + 300 400 6
@@ -215,7 +215,7 @@ CHAIN_FILE_TASK = FakeTask(
     )
 )
 TOY_CHAIN_TASK = ChainSegmentsTask.create(
-    "toy_segments", CHAIN_FILE_TASK, source_build="19", target_build="38"
+    "toy_segments", CHAIN_FILE_TASK, source_build="19", destination_build="38"
 )
 
 

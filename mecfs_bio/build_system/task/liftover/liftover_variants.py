@@ -8,24 +8,24 @@ span = max(len(EA), len(NEA)). Using the longer allele is conservative when the 
 yet oriented to the reference: an indel is called span_broken slightly more often than
 needed, never less.
 
-A variant maps only if pos0 and end0 fall in the same block. On a forward block the target
-0-based position of source base x is tgt_start + (x - src_start). On a reverse block it is
-tgt_start + (src_end - 1 - x), so the target-leftmost base of a multi-base variant comes from
+A variant maps only if pos0 and end0 fall in the same block. On a forward block the destination
+0-based position of source base x is dst_start + (x - src_start). On a reverse block it is
+dst_start + (src_end - 1 - x), so the destination-leftmost base of a multi-base variant comes from
 its source-rightmost base, end0. Equal-length alleles (SNVs, MNPs) on a reverse block are
 reverse-complemented. Indels on a reverse block are not lifted, because the VCF anchor base
-cannot be reconstructed without the target sequence.
+cannot be reconstructed without the destination sequence.
 
 Every row gets a LiftoverStatus, the first that applies in this order:
 - unsupported_chrom: the source chromosome is not 1-22 or X (23);
 - unmapped: pos0 is in no block;
 - span_broken: end0 is in no block, or in a different block from pos0;
-- cross_chrom: the target is a non-primary contig, or another chromosome unless
+- cross_chrom: the destination is a non-primary contig, or another chromosome unless
   allow_cross_chrom is set;
 - reverse_strand_indel: an indel on a reverse block;
-- target_collision: another row of the same call lifts to the same target (CHR, POS, EA, NEA),
+- destination_collision: another row of the same call lifts to the same destination (CHR, POS, EA, NEA),
   the key GenomeReferenceHarmonizationTask requires to be unique. Every row of such a group
   gets this status. Distinct source variants can collide because chain blocks are disjoint on
-  the source but not on the target;
+  the source but not on the destination;
 - mapped.
 
 The block lookups and status run on a narrow frame of integer keys; the wide input columns are
@@ -48,12 +48,12 @@ from mecfs_bio.constants.gwaslab_constants import (
     GWASLAB_POS_COL,
 )
 from mecfs_bio.constants.liftover_constants import (
+    CHAIN_DST_CHROM_COL,
+    CHAIN_DST_START_COL,
     CHAIN_REVERSE_COL,
     CHAIN_SRC_CHROM_COL,
     CHAIN_SRC_END_COL,
     CHAIN_SRC_START_COL,
-    CHAIN_TGT_CHROM_COL,
-    CHAIN_TGT_START_COL,
     LIFTOVER_REVERSE_COL,
     LIFTOVER_SRC_CHROM_COL,
     LIFTOVER_SRC_POS_COL,
@@ -78,8 +78,8 @@ _BLOCK = "_liftover_block"
 _START_BLOCK = "_liftover_start_block"
 _END_BLOCK = "_liftover_end_block"
 _EQUAL_LENGTH = "_liftover_equal_length"
-_TGT_CHROM = "_liftover_tgt_chrom"
-_TGT_POS = "_liftover_tgt_pos"
+_DST_CHROM = "_liftover_dst_chrom"
+_DST_POS = "_liftover_dst_pos"
 _COMPLEMENT = "_liftover_complement"
 _OUT_EA = "_liftover_out_ea"
 _OUT_NEA = "_liftover_out_nea"
@@ -106,8 +106,8 @@ class LiftoverOptions:
 
     keep_failed: If true, every row is emitted together with its LIFTOVER_STATUS. If false,
         only mapped rows are emitted.
-    allow_cross_chrom: If true, rows whose target is another primary chromosome (1-22, X) are
-        lifted. Rows whose target is a non-primary contig are always marked cross_chrom.
+    allow_cross_chrom: If true, rows whose destination is another primary chromosome (1-22, X) are
+        lifted. Rows whose destination is a non-primary contig are always marked cross_chrom.
     min_mapped_fraction: LiftoverTask fails if fewer than this fraction of rows map. A low
         fraction usually means that the chain direction or the source build is wrong.
     """
@@ -161,7 +161,7 @@ def lift_with_status(
     - LIFTOVER_SRC_CHROM and LIFTOVER_SRC_POS, the input chromosome and position;
     - LIFTOVER_REVERSE, whether the row's chain block is on the reverse strand;
     - LIFTOVER_STATUS, the row's LiftoverStatus.
-    The chromosome and position columns hold the target coordinates for mapped rows and are
+    The chromosome and position columns hold the destination coordinates for mapped rows and are
     null for all other rows. The allele columns are returned as String.
 
     The input rows need not be sorted. The block lookups sort internally, and the input order
@@ -171,12 +171,16 @@ def lift_with_status(
     variants = variants.with_columns(pl.col(columns.ea, columns.nea).cast(pl.String))
     _assert_variant_values(variants, columns)
     # Nested so that each narrow intermediate is released once the next is built.
-    targets = _with_status_and_target(
+    destinations = _with_status_and_destination(
         _locate_blocks(_source_keys(variants, columns), segments), options
     )
-    with_alleles = _with_target_alleles(variants.hstack(targets.get_columns()), columns)
-    del targets
-    return _to_output(_mark_target_collisions(with_alleles, columns), variants, columns)
+    with_alleles = _with_destination_alleles(
+        variants.hstack(destinations.get_columns()), columns
+    )
+    del destinations
+    return _to_output(
+        _mark_destination_collisions(with_alleles, columns), variants, columns
+    )
 
 
 def drop_failed_unless_kept(
@@ -208,16 +212,16 @@ def liftover_variants(
     )
 
 
-def mark_target_collisions(
+def mark_destination_collisions(
     lifted: pl.DataFrame, columns: LiftoverColumns
 ) -> pl.DataFrame:
     """
-    Check again for target collisions among rows produced by lift_with_status. The rows may
+    Check again for destination collisions among rows produced by lift_with_status. The rows may
     come from several calls; LiftoverTask, for example, combines the rows lifted from a
     chromosome with the rows moved onto it from other chromosomes.
 
-    A mapped row that shares its target (CHR, POS, EA, NEA) with another mapped row becomes
-    target_collision, and its target coordinates are set to null. If its alleles were
+    A mapped row that shares its destination (CHR, POS, EA, NEA) with another mapped row becomes
+    destination_collision, and its destination coordinates are set to null. If its alleles were
     reverse-complemented, they are complemented back, so they equal the input alleles,
     uppercased.
     """
@@ -230,7 +234,7 @@ def mark_target_collisions(
     restore = collided & pl.col(LIFTOVER_REVERSE_COL)
     return lifted.with_columns(
         pl.when(collided)
-        .then(pl.lit("target_collision", dtype=LIFTOVER_STATUS_DTYPE))
+        .then(pl.lit("destination_collision", dtype=LIFTOVER_STATUS_DTYPE))
         .otherwise(pl.col(LIFTOVER_STATUS_COL))
         .alias(LIFTOVER_STATUS_COL),
         pl.when(collided)
@@ -320,8 +324,8 @@ def _block_lookup(keys: pl.DataFrame, blocks: pl.DataFrame, position: str) -> pl
 def _locate_blocks(keys: pl.DataFrame, segments: ChainSegments) -> pl.DataFrame:
     """
     Add to keys the index of the block containing each variant's first base, the index of the
-    block containing its last base, and the source start, source end, target chromosome,
-    target start and strand of the first base's block. Rows keep their order in keys.
+    block containing its last base, and the source start, source end, destination chromosome,
+    destination start and strand of the first base's block. Rows keep their order in keys.
     """
     blocks = segments.blocks.with_row_index(_BLOCK)
     with_blocks = keys.with_columns(
@@ -333,8 +337,8 @@ def _locate_blocks(keys: pl.DataFrame, segments: ChainSegments) -> pl.DataFrame:
             pl.col(_BLOCK).alias(_START_BLOCK),
             CHAIN_SRC_START_COL,
             CHAIN_SRC_END_COL,
-            CHAIN_TGT_CHROM_COL,
-            CHAIN_TGT_START_COL,
+            CHAIN_DST_CHROM_COL,
+            CHAIN_DST_START_COL,
             CHAIN_REVERSE_COL,
         ),
         on=_START_BLOCK,
@@ -343,21 +347,21 @@ def _locate_blocks(keys: pl.DataFrame, segments: ChainSegments) -> pl.DataFrame:
     )
 
 
-def _with_status_and_target(
+def _with_status_and_destination(
     located: pl.DataFrame, options: LiftoverOptions
 ) -> pl.DataFrame:
     """
     Produce a narrow dataframe with one row per variant, in input order, and these columns:
-    - the status, before target collisions are checked;
-    - the target chromosome, null unless the row is mapped;
-    - the 1-based target position, null unless the row is mapped;
+    - the status, before destination collisions are checked;
+    - the destination chromosome, null unless the row is mapped;
+    - the 1-based destination position, null unless the row is mapped;
     - whether the row's block is on the reverse strand;
     - whether the alleles are to be reverse-complemented, which holds for mapped rows on a
       reverse block.
     """
     reverse = pl.col(CHAIN_REVERSE_COL)
-    other_chrom = pl.col(CHAIN_TGT_CHROM_COL) != pl.col(_CHROM)
-    cross_chrom = pl.col(CHAIN_TGT_CHROM_COL).is_null() | (
+    other_chrom = pl.col(CHAIN_DST_CHROM_COL) != pl.col(_CHROM)
+    cross_chrom = pl.col(CHAIN_DST_CHROM_COL).is_null() | (
         other_chrom & pl.lit(not options.allow_cross_chrom)
     )
     status = (
@@ -376,29 +380,31 @@ def _with_status_and_target(
         .otherwise(pl.lit("mapped"))
         .cast(LIFTOVER_STATUS_DTYPE)
     )
-    tgt0 = (
+    dst0 = (
         pl.when(reverse)
         .then(
-            pl.col(CHAIN_TGT_START_COL)
+            pl.col(CHAIN_DST_START_COL)
             + (pl.col(CHAIN_SRC_END_COL) - 1 - pl.col(_END0))
         )
         .otherwise(
-            pl.col(CHAIN_TGT_START_COL) + (pl.col(_POS0) - pl.col(CHAIN_SRC_START_COL))
+            pl.col(CHAIN_DST_START_COL) + (pl.col(_POS0) - pl.col(CHAIN_SRC_START_COL))
         )
     )
     mapped = pl.col(LIFTOVER_STATUS_COL) == "mapped"
     return located.with_columns(status.alias(LIFTOVER_STATUS_COL)).select(
         LIFTOVER_STATUS_COL,
-        pl.when(mapped).then(pl.col(CHAIN_TGT_CHROM_COL)).alias(_TGT_CHROM),
-        pl.when(mapped).then(tgt0 + 1).alias(_TGT_POS),
+        pl.when(mapped).then(pl.col(CHAIN_DST_CHROM_COL)).alias(_DST_CHROM),
+        pl.when(mapped).then(dst0 + 1).alias(_DST_POS),
         reverse.alias(LIFTOVER_REVERSE_COL),
         (mapped & reverse).fill_null(False).alias(_COMPLEMENT),
     )
 
 
-def _with_target_alleles(frame: pl.DataFrame, columns: LiftoverColumns) -> pl.DataFrame:
+def _with_destination_alleles(
+    frame: pl.DataFrame, columns: LiftoverColumns
+) -> pl.DataFrame:
     """
-    Add the target alleles. They equal the input alleles, except on rows marked _COMPLEMENT,
+    Add the destination alleles. They equal the input alleles, except on rows marked _COMPLEMENT,
     where they are uppercased and reverse-complemented.
 
     Only the marked rows (those on reverse blocks, a few percent) are transformed, then
@@ -435,25 +441,25 @@ def _assert_complementable(marked: pl.DataFrame, columns: LiftoverColumns) -> No
     )
 
 
-def _mark_target_collisions(
+def _mark_destination_collisions(
     frame: pl.DataFrame, columns: LiftoverColumns
 ) -> pl.DataFrame:
     """
-    Mark target collisions. A mapped row that shares its target (CHR, POS, EA, NEA) with
-    another mapped row becomes target_collision; its target coordinates are set to null and its
+    Mark destination collisions. A mapped row that shares its destination (CHR, POS, EA, NEA) with
+    another mapped row becomes destination_collision; its destination coordinates are set to null and its
     alleles are reset to the input alleles.
 
-    Candidates are first found on the integer target coordinates alone; the allele strings
+    Candidates are first found on the integer destination coordinates alone; the allele strings
     are compared only for those few rows.
     """
-    # One integer per target position (positions are below 2**32), cheaper to hash than a
+    # One integer per destination position (positions are below 2**32), cheaper to hash than a
     # struct of chromosome and position.
-    packed_position = pl.col(_TGT_CHROM) * 2**32 + pl.col(_TGT_POS)
+    packed_position = pl.col(_DST_CHROM) * 2**32 + pl.col(_DST_POS)
     same_position = (
         pl.col(LIFTOVER_STATUS_COL) == "mapped"
     ) & packed_position.is_duplicated()
     candidates = frame.select(same_position.arg_true()).to_series()
-    key = [_TGT_CHROM, _TGT_POS, _OUT_EA, _OUT_NEA]
+    key = [_DST_CHROM, _DST_POS, _OUT_EA, _OUT_NEA]
     rows = (
         frame.select(pl.col(key).gather(candidates), candidates.alias(_ROW))
         .filter(pl.struct(key).is_duplicated())
@@ -462,12 +468,12 @@ def _mark_target_collisions(
     if rows.len() == 0:
         return frame
     collision = pl.repeat(
-        "target_collision", rows.len(), dtype=LIFTOVER_STATUS_DTYPE, eager=True
+        "destination_collision", rows.len(), dtype=LIFTOVER_STATUS_DTYPE, eager=True
     )
     return frame.with_columns(
         frame[LIFTOVER_STATUS_COL].clone().scatter(rows, collision),
-        frame[_TGT_CHROM].clone().scatter(rows, None),
-        frame[_TGT_POS].clone().scatter(rows, None),
+        frame[_DST_CHROM].clone().scatter(rows, None),
+        frame[_DST_POS].clone().scatter(rows, None),
         frame[_OUT_EA].clone().scatter(rows, frame[columns.ea].gather(rows)),
         frame[_OUT_NEA].clone().scatter(rows, frame[columns.nea].gather(rows)),
     )
@@ -479,8 +485,8 @@ def _to_output(
     key_columns = {columns.chrom, columns.pos, columns.ea, columns.nea}
     return frame.select(
         *[pl.col(name) for name in variants.columns if name not in key_columns],
-        pl.col(_TGT_CHROM).cast(variants.schema[columns.chrom]).alias(columns.chrom),
-        pl.col(_TGT_POS).cast(variants.schema[columns.pos]).alias(columns.pos),
+        pl.col(_DST_CHROM).cast(variants.schema[columns.chrom]).alias(columns.chrom),
+        pl.col(_DST_POS).cast(variants.schema[columns.pos]).alias(columns.pos),
         pl.col(_OUT_EA).alias(columns.ea),
         pl.col(_OUT_NEA).alias(columns.nea),
         pl.col(columns.chrom).alias(LIFTOVER_SRC_CHROM_COL),

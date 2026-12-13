@@ -57,7 +57,7 @@ def test_multi_chromosome_source_matches_per_chromosome_function(
     assert_frame_equal(out, expected, check_row_order=False)
 
 
-def test_output_meta_carries_target_build_and_no_harmonization() -> None:
+def test_output_meta_carries_destination_build_and_no_harmonization() -> None:
     task = LiftoverTask.create("lifted", FakeTask(source_meta("19")), TOY_CHAIN_TASK)
     assert task.meta.genome_build == "38"
     assert task.meta.harmonization_info is None
@@ -114,7 +114,7 @@ def test_keep_failed_keeps_status_column_in_single_file(tmp_path: Path) -> None:
     assert LIFTOVER_STATUS_COL in out.columns
 
 
-def test_cross_chromosome_target_collision_marks_both_rows(tmp_path: Path) -> None:
+def test_cross_chromosome_destination_collision_marks_both_rows(tmp_path: Path) -> None:
     # chr1 401 lifts to chr2 11 under allow_cross_chrom, as does the native chr2 11. They are
     # lifted in different per-chromosome calls, so only the Task can see the collision.
     out = run_liftover(
@@ -127,7 +127,11 @@ def test_cross_chromosome_target_collision_marks_both_rows(tmp_path: Path) -> No
     by_source = dict(
         zip(out[LIFTOVER_SRC_POS_COL].to_list(), statuses(out), strict=True)
     )
-    assert by_source == {401: "target_collision", 11: "target_collision", 101: "mapped"}
+    assert by_source == {
+        401: "destination_collision",
+        11: "destination_collision",
+        101: "mapped",
+    }
 
 
 def test_cross_chromosome_lift_without_collision_succeeds(tmp_path: Path) -> None:

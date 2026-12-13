@@ -31,14 +31,14 @@ CHAIN_BLOCKS_FILENAME = "chain_blocks.parquet"
 class ChainSegmentsTask(Task):
     """
     Parses the chain file produced by chain_file_task, a liftover chain from source_build to
-    target_build in the UCSC chain format (https://genome.ucsc.edu/goldenPath/help/chain.html),
+    destination_build in the UCSC chain format (https://genome.ucsc.edu/goldenPath/help/chain.html),
     and stores its block table. Parsing asserts that blocks are disjoint on the source.
     """
 
     meta: ReferenceFileMeta
     chain_file_task: Task
     source_build: GenomeBuild
-    target_build: GenomeBuild
+    destination_build: GenomeBuild
 
     @property
     def deps(self) -> list[Task]:
@@ -60,15 +60,15 @@ class ChainSegmentsTask(Task):
         asset_id: str,
         chain_file_task: Task,
         source_build: GenomeBuild,
-        target_build: GenomeBuild,
+        destination_build: GenomeBuild,
     ) -> "ChainSegmentsTask":
-        assert source_build != target_build, (
+        assert source_build != destination_build, (
             f"a liftover chain needs different builds, got {source_build} for both"
         )
         return cls(
             meta=ReferenceFileMeta(
                 group="liftover_chains",
-                sub_group=f"hg{source_build}_to_hg{target_build}",
+                sub_group=f"hg{source_build}_to_hg{destination_build}",
                 sub_folder=PurePath("processed"),
                 id=asset_id,
                 extension=".parquet",
@@ -76,5 +76,5 @@ class ChainSegmentsTask(Task):
             ),
             chain_file_task=chain_file_task,
             source_build=source_build,
-            target_build=target_build,
+            destination_build=destination_build,
         )

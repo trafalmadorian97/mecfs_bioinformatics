@@ -9,7 +9,7 @@ A chain starts with a header line
 
 followed by data lines "size dt dq" and a final line "size". Here size is the length of an
 ungapped block, dt the gap on the t (reference, here the liftover source) side before the next
-block and dq the gap on the q (query, here the liftover target) side. Coordinates are 0-based
+block and dq the gap on the q (query, here the liftover destination) side. Coordinates are 0-based
 half-open. When qStrand is "-", q coordinates count from the end of the reverse-complemented
 q sequence, so a block at q position p of length size covers the forward-strand interval
 [qSize - (p + size), qSize - p).
@@ -24,15 +24,15 @@ import polars as pl
 from attrs import frozen
 
 from mecfs_bio.constants.liftover_constants import (
+    CHAIN_DST_CHROM_COL,
+    CHAIN_DST_CONTIG_COL,
+    CHAIN_DST_START_COL,
     CHAIN_ID_COL,
     CHAIN_REVERSE_COL,
     CHAIN_SCORE_COL,
     CHAIN_SRC_CHROM_COL,
     CHAIN_SRC_END_COL,
     CHAIN_SRC_START_COL,
-    CHAIN_TGT_CHROM_COL,
-    CHAIN_TGT_CONTIG_COL,
-    CHAIN_TGT_START_COL,
 )
 
 CHAIN_BLOCK_SCHEMA = pl.Schema(
@@ -40,9 +40,9 @@ CHAIN_BLOCK_SCHEMA = pl.Schema(
         CHAIN_SRC_CHROM_COL: pl.Int64,
         CHAIN_SRC_START_COL: pl.Int64,
         CHAIN_SRC_END_COL: pl.Int64,
-        CHAIN_TGT_CONTIG_COL: pl.String,
-        CHAIN_TGT_CHROM_COL: pl.Int64,
-        CHAIN_TGT_START_COL: pl.Int64,
+        CHAIN_DST_CONTIG_COL: pl.String,
+        CHAIN_DST_CHROM_COL: pl.Int64,
+        CHAIN_DST_START_COL: pl.Int64,
         CHAIN_REVERSE_COL: pl.Boolean,
         CHAIN_ID_COL: pl.Int64,
         CHAIN_SCORE_COL: pl.Int64,
@@ -79,19 +79,19 @@ class ChainSegments:
     - src_chrom: repo code (1-22, X = 23) of the header's tName.
     - src_start, src_end: the block on the source, 0-based half-open. The first block starts at
       tStart; each later block starts size + dt after the previous block's start.
-    - tgt_contig: the header's qName, as written (for example chr6_GL000250v2_alt).
-    - tgt_chrom: repo code of qName, null when qName is not chr1-chr22 or chrX.
-    - tgt_start: forward-strand 0-based start of the block on the target. On the q strand the
+    - dst_contig: the header's qName, as written (for example chr6_GL000250v2_alt).
+    - dst_chrom: repo code of qName, null when qName is not chr1-chr22 or chrX.
+    - dst_start: forward-strand 0-based start of the block on the destination. On the q strand the
       first block starts at qStart and each later block size + dq after the previous one; when
       qStrand is "-" this is converted to forward strand as qSize - (q position + size).
     - reverse: whether qStrand is "-", that is, the block maps the source onto the reverse
-      strand of the target.
+      strand of the destination.
     - chain_id, chain_score: the header's id and score.
 
     Invariants: every block has positive length; rows are sorted by (src_chrom, src_start);
     and blocks are disjoint on the source within each chromosome, across all chains.
     Disjointness means each source position lies in at most one block, so a lookup returns at
-    most one target.
+    most one destination.
     """
 
     blocks: pl.DataFrame
@@ -138,6 +138,10 @@ class _ChainHeader:
     """
     A chain header line, "chain score tName tSize tStrand tStart tEnd qName qSize qStrand
     qStart qEnd id", with tName and qName also converted to repo chromosome codes.
+
+    Fields keep the format's t and q prefixes. UCSC calls t the reference or target and q the
+    query. In a liftover chain, t is the source build and q the destination build, so the q
+    fields describe the destination.
     """
 
     score: int
@@ -145,7 +149,7 @@ class _ChainHeader:
     t_start: int
     t_end: int
     q_name: str
-    tgt_chrom: int | None
+    dst_chrom: int | None
     q_size: int
     q_reverse: bool
     q_start: int
@@ -212,9 +216,9 @@ def _block_row(header: _ChainHeader, *, t_pos: int, q_pos: int, size: int) -> Bl
         CHAIN_SRC_CHROM_COL: header.src_chrom,
         CHAIN_SRC_START_COL: t_pos,
         CHAIN_SRC_END_COL: t_pos + size,
-        CHAIN_TGT_CONTIG_COL: header.q_name,
-        CHAIN_TGT_CHROM_COL: header.tgt_chrom,
-        CHAIN_TGT_START_COL: header.q_size - (q_pos + size)
+        CHAIN_DST_CONTIG_COL: header.q_name,
+        CHAIN_DST_CHROM_COL: header.dst_chrom,
+        CHAIN_DST_START_COL: header.q_size - (q_pos + size)
         if header.q_reverse
         else q_pos,
         CHAIN_REVERSE_COL: header.q_reverse,
@@ -246,7 +250,7 @@ def _parse_header(line: str) -> _ChainHeader:
                 t_start=int(t_start),
                 t_end=int(t_end),
                 q_name=q_name,
-                tgt_chrom=ucsc_contig_to_chrom(q_name),
+                dst_chrom=ucsc_contig_to_chrom(q_name),
                 q_size=int(q_size),
                 q_reverse=q_strand == "-",
                 q_start=int(q_start),
