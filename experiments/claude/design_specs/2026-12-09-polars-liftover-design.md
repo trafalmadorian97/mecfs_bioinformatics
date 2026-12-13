@@ -369,9 +369,39 @@ for 100% of them; NEA is the reference base for 94.4%. gwaslab's uncomplemented 
 it for 17.7%, roughly the palindromic share. This is problem 1 of the Problem section,
 quantified.
 
+**4b. All mapped rows against the hg19 FASTA** (added 2026-12-13). For every mapped row, test
+whether EA or NEA equals the hg19 reference sequence of the same length at the lifted position.
+This checks position and alleles together, independently of UCSC and gwaslab. For an indel the
+reference allele is the longer allele of a deletion or the anchor base of an insertion, so the
+same test applies.
+
+| Block | Kind | Rows | NEA is REF | EA or NEA is REF |
+|-------|------|------|------------|------------------|
+| forward | SNV | 8,009,799 | 0.99839 | 0.999998 |
+| forward | indel | 854,155 | 0.99995 | 0.999991 |
+| reverse | SNV | 7,567 | 0.94410 | 1.0 |
+
+The remaining forward rows match neither allele: 12 to 20 SNVs (the logged fraction is rounded) and 8 indels. DecodeME has no
+MNPs, so multi-base reverse complements are covered only by the unit tests.
+
 **5. Round trip** hg38 → hg19 → hg38: 99.974% (8,869,246 of 8,871,521) return to their original
 position. Lifting back is nearly but not exactly safe, which is why `LIFTOVER_SRC_POS` is
-carried.
+carried. Every one of the 8,869,246 returns with its original EA and NEA (added 2026-12-13),
+including the 6,388 that were first lifted on a reverse block and so were reverse-complemented
+twice.
+
+The 2,275 rows that do not return were broken down with
+`experiments/claude/liftover/round_trip_failures.py` (2026-12-13):
+- 989 get a failure status on the way back (cross_chrom 776, unmapped 174, reverse_strand_indel
+  25, span_broken 14). They count against the 99.974%.
+- 1,286 map back cleanly but to another position on the same chromosome, mostly far away
+  (median 2.9 Mb), concentrated on chromosomes 6 (442) and 1 (384). For 357 of them,
+  hg38ToHg19 is not injective at the hg19 position: about 9.6 Mb of hg19 (0.34%) is the image of
+  more than one hg38 block, and the return lift can reach only one of them. For the other 929,
+  the two chain files are simply not inverses. Each is a net built with its own source as the
+  reference, and Kent et al. (2003) note that "the net structure is not symmetric between
+  species", so the best hg19 match of an hg38 base need not have that base as its own best
+  hg38 match. This happens in duplicated regions.
 
 **6. Performance and memory**, each run in a child process on a 16-thread, 15 GB machine. Peak
 RSS is VmHWM; the increment is peak RSS minus the RSS after imports (0.42 GB).

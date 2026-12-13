@@ -11,7 +11,11 @@ Checks, each asserting its conclusion:
    explained category.
 4. Reverse-strand SNVs: after complementing, NEA is the hg19 reference base; gwaslab's
    uncomplemented alleles are not.
-5. Round trip hg38 to hg19 to hg38: fraction returning to the original position.
+   All mapped rows: for each kind (SNV, MNP, indel) on each strand, the fraction of rows whose
+   EA or NEA equals the hg19 reference sequence at the lifted position. This checks positions
+   and alleles together, independently of UCSC and gwaslab.
+5. Round trip hg38 to hg19 to hg38: fraction returning to the original position, and every
+   returning row also returns with its original EA and NEA.
 6. Performance and memory: wall time and peak RSS (resident set size) of LiftoverTask and of
    the gwaslab liftover Task, each in a child process. LiftoverTask's memory must follow the
    largest chromosome, not the whole table (see check_performance).
@@ -354,26 +358,108 @@ def check_reverse_snvs(
     assert ours_any.mean() > 0.99 and gl_any.mean() < 0.5
 
 
-def check_round_trip(lifted: pl.DataFrame, segments_19_to_38: ChainSegments) -> None:
+def variant_kind() -> pl.Expr:
+    """SNV, MNP (equal-length alleles longer than one base) or indel."""
+    ea = pl.col(GWASLAB_EFFECT_ALLELE_COL).cast(pl.String).str.len_chars()
+    nea = pl.col(GWASLAB_NON_EFFECT_ALLELE_COL).cast(pl.String).str.len_chars()
+    return (
+        pl.when((ea == 1) & (nea == 1))
+        .then(pl.lit("SNV"))
+        .when(ea == nea)
+        .then(pl.lit("MNP"))
+        .otherwise(pl.lit("indel"))
+    )
+
+
+def check_alleles_against_fasta(lifted: pl.DataFrame, fasta: IndexedFasta) -> None:
+    """
+    For every mapped row, check whether EA or NEA equals the hg19 reference sequence of the
+    same length starting at the lifted position. For an indel the reference allele is the one
+    that includes the deleted bases, or the anchor base alone for an insertion, so the same
+    test applies to every kind. Assert that each kind on each strand matches in more than
+    99% of rows.
+    """
+    print("\n== 4b. All mapped rows against the hg19 FASTA ==")
+    mapped = lifted.filter(pl.col(LIFTOVER_STATUS_COL) == "mapped").select(
+        GWASLAB_CHROM_COL,
+        GWASLAB_POS_COL,
+        pl.col(GWASLAB_EFFECT_ALLELE_COL).cast(pl.String),
+        pl.col(GWASLAB_NON_EFFECT_ALLELE_COL).cast(pl.String),
+        pl.col(LIFTOVER_REVERSE_COL).alias("reverse"),
+        variant_kind().alias("kind"),
+    )
+    nea_matches = np.zeros(mapped.height, dtype=bool)
+    any_matches = np.zeros(mapped.height, dtype=bool)
+    for (chrom,), part in mapped.with_row_index("i").group_by(GWASLAB_CHROM_COL):
+        rows = part["i"].to_numpy()
+        positions = part[GWASLAB_POS_COL].to_numpy()
+        nea = reference_matches(
+            fasta, int(chrom), positions, part[GWASLAB_NON_EFFECT_ALLELE_COL]
+        )
+        ea = reference_matches(
+            fasta, int(chrom), positions, part[GWASLAB_EFFECT_ALLELE_COL]
+        )
+        nea_matches[rows] = nea
+        any_matches[rows] = nea | ea
+    summary = (
+        mapped.with_columns(
+            pl.Series("nea_is_ref", nea_matches),
+            pl.Series("ea_or_nea_is_ref", any_matches),
+        )
+        .group_by("reverse", "kind")
+        .agg(
+            pl.len().alias("rows"),
+            pl.col("nea_is_ref").mean(),
+            pl.col("ea_or_nea_is_ref").mean(),
+        )
+        .sort("reverse", "kind")
+    )
+    print(summary)
+    failing = summary.filter(pl.col("ea_or_nea_is_ref") <= 0.99)
+    assert failing.height == 0, failing
+
+
+def check_round_trip(
+    lifted: pl.DataFrame, source_alleles: pl.DataFrame, segments_19_to_38: ChainSegments
+) -> None:
+    """
+    Lift the mapped rows back to hg38. Report the fraction that return to their original
+    position, and assert that every row that does also returns with its original EA and NEA.
+    Rows whose first lift was on a reverse block are reverse-complemented twice, so this
+    checks that the two complements cancel.
+    """
     print("\n== 5. Round trip hg38 -> hg19 -> hg38 ==")
     mapped = lifted.filter(pl.col(LIFTOVER_STATUS_COL) == "mapped").select(
+        GWASLAB_SNPID_COL,
         GWASLAB_CHROM_COL,
         GWASLAB_POS_COL,
         GWASLAB_EFFECT_ALLELE_COL,
         GWASLAB_NON_EFFECT_ALLELE_COL,
         pl.col(LIFTOVER_SRC_CHROM_COL).alias("orig_chrom"),
         pl.col(LIFTOVER_SRC_POS_COL).alias("orig_pos"),
+        pl.col(LIFTOVER_REVERSE_COL).alias("first_reverse"),
     )
     back = lift_with_status(mapped, segments_19_to_38, COLUMNS, KEEP_ALL)
     returned = back.filter(
         (pl.col(LIFTOVER_STATUS_COL) == "mapped")
         & (pl.col(GWASLAB_CHROM_COL) == pl.col("orig_chrom"))
         & (pl.col(GWASLAB_POS_COL) == pl.col("orig_pos"))
-    ).height
+    ).join(source_alleles, on=GWASLAB_SNPID_COL, how="left")
     print(back.group_by(LIFTOVER_STATUS_COL).len().sort(LIFTOVER_STATUS_COL))
     print(
-        f"returned to original position: {returned} of {mapped.height} ({returned / mapped.height:.6f})"
+        f"returned to original position: {returned.height} of {mapped.height} "
+        f"({returned.height / mapped.height:.6f})"
     )
+    allele_mismatch = returned.filter(
+        (pl.col(GWASLAB_EFFECT_ALLELE_COL).cast(pl.String) != pl.col("orig_ea"))
+        | (pl.col(GWASLAB_NON_EFFECT_ALLELE_COL).cast(pl.String) != pl.col("orig_nea"))
+        | pl.col("orig_ea").is_null()
+    )
+    print(
+        f"of those, first lifted on a reverse block: {returned['first_reverse'].sum()}; "
+        f"returned with different EA or NEA: {allele_mismatch.height}"
+    )
+    assert allele_mismatch.height == 0, allele_mismatch.head()
 
 
 def proc_status_kb(field: str) -> int:
@@ -520,6 +606,11 @@ def main() -> None:
             path_of(assets, UCSC_HG38_TO_HG19_CHAIN.asset_id),
             work,
         )
+        source_alleles = source.select(
+            GWASLAB_SNPID_COL,
+            pl.col(GWASLAB_EFFECT_ALLELE_COL).cast(pl.String).alias("orig_ea"),
+            pl.col(GWASLAB_NON_EFFECT_ALLELE_COL).cast(pl.String).alias("orig_nea"),
+        )
         del source
         lifted = pl.read_parquet(path_of(assets, POLARS_LIFTOVER_TO_37.asset_id))
         print("\nLiftoverTask status counts:")
@@ -533,8 +624,10 @@ def main() -> None:
         fasta = IndexedFasta.open(fasta_asset.path)
         check_reverse_snvs(lifted, gwaslab, fasta)
         del gwaslab
+        check_alleles_against_fasta(lifted, fasta)
         check_round_trip(
             lifted,
+            source_alleles,
             load_chain_segments(path_of(assets, HG19_TO_HG38_CHAIN_SEGMENTS.asset_id)),
         )
     assert gwaslab_explained, "unexplained rows in the gwaslab comparison"
