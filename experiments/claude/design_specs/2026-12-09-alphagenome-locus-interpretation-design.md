@@ -42,7 +42,8 @@ interpretation of any kind.
 | Genome build and reference orientation of a GWAS table | `genome_build` and `HarmonizationInfo` on the GWAS metas (`build_system/meta/`) |
 | Polars liftover | `liftover_variants` and the `hg19ToHg38` `ChainSegmentsTask` |
 | hg38 FASTA | `UCSC_HG38_INDEXED_FASTA` |
-| Credential conventions | `gh_token_config.yaml` (gitignored YAML read by `tasks.py`); the AWS shared-credentials profile named in `S3Endpoint`; `synapseclient.login()` reading the Synapse config file; external services exposed as `WF` capabilities (`build_system/wf/base_wf.py`) |
+| Credential conventions | `gh_token_config.yaml` (gitignored YAML read by `tasks.py`); the AWS shared-credentials profile named in `S3Endpoint`; `synapseclient.login()` reading the Synapse config file. New API keys go through a `WF` credential store ([B]) |
+| Injectable Task attributes with a production default | `index_fetcher: IndexFetcher = UrlIndexFetcher()` (`build_system/task/protein_coloc/csf_window_reader.py`) |
 | Gene identifiers (Ensembl ↔ HGNC ↔ UniProt) | `mecfs_bio/assets/reference_data/hgnc/hgnc_complete_set.py`, `ensembl_biomart/gene_thesaurus.py` |
 | Positive-control GWAS | IBD: `inflammatory_bowel_disease/liu_et_al_2023` (21q22 ETS2 example from the AG2 paper, Fig. 5a–b). Height: `height/yengo_2022` (SCUBE3 / rs2038740, Fig. 5l) |
 | Retry loop | `mecfs_bio/util/retry/call_with_retries.py` |
@@ -67,7 +68,7 @@ summary statistics.
    │ hg38 variant table: locus_id, variant_id, chrom, pos38, ref, alt, cs, alpha, PIP,
    │                     beta_alt, sign_trusted, role (cs | background), locus_tier
    ▼
-[B] AlphaGenome2ScoreVariantsTask ────── condition panel (assets constant), WF scorer (API key from config file)
+[B] AlphaGenome2ScoreVariantsTask ────── condition panel (assets constant), injected scorer, API key via wf.credential
    │ long table: variant_id × condition × scorer × track × gene → raw_score
    ▼
 [C] AlphaGenomeCredibleSetSummaryTask
@@ -229,22 +230,69 @@ column is dropped; `tidy_scores` adds it only "when applicable".
 
 #### Design
 
-- **Interface for injection.** Define an ABC `VariantEffectScorer` in `build_system/wf/` with
-  method `score(variants, conditions) -> pl.DataFrame`. Add it to `WF` as a capability with a
-  `make_wf` parameter, like `synapse_downloader` and `s3_access`. The Task reaches the API only
-  through `wf`. Implement `AlphaGenome2ApiScorer` for production and a deterministic fake for unit
-  tests. No monkeypatching.
-- **Credentials.** Follow the repo's existing pattern: credentials live in a text config file
-  outside version control, and Tasks never hold them.
-  - The key lives in a gitignored YAML file at the repo root, `alphagenome_config.yaml`, with one
-    entry `ALPHAGENOME_API_KEY: <key>`. This mirrors `gh_token_config.yaml`. Add it to
-    `.gitignore` next to that file.
-  - The file name is a repo-relative path, so its constant lives in
-    `mecfs_bio/analysis/runner/default_runner.py`, not in `build_system`. The runner passes the
-    path to `make_wf`, which gives it to `AlphaGenome2ApiScorer`.
-  - The scorer reads the file lazily, on the first API call, so runs that never touch AG2 don't
-    need it. A missing file or key fails with a message naming the file and the expected entry.
-  - The key never enters a Task field, the asset, the meta, the sidecar or a log line.
+- **Interface for injection.** Define an ABC `VariantEffectScorer`, with method
+  `score(variants, conditions, api_key: Secret) -> pl.DataFrame`, in an AlphaGenome module under
+  `build_system/task/` (next to the Task, not in `build_system/wf/`). The Task holds it as an
+  attribute with the production default:
+
+  ```python
+  scorer: VariantEffectScorer = AlphaGenome2ApiScorer()
+  ```
+
+  This is the pattern of `index_fetcher: IndexFetcher = UrlIndexFetcher()` in
+  `csf_window_reader.py` and `range_source_factory` in `decode_window_reader.py`. The scorer holds
+  no state and no secret; the key arrives as an argument to `score()` at execute time (see
+  Credentials). Unit tests construct the Task with a deterministic fake that ignores the key. No
+  monkeypatching.
+
+  Rejected alternative: adding the scorer to `WF` as a capability. `WF` wraps generic access to
+  the outside world (URL downloads, S3, Synapse) that many Tasks share. Variant scoring is specific
+  to AlphaGenome Tasks, and putting such things on `WF` would turn it into a god object that every
+  domain extends.
+- **Credentials.** A Task touches the outside world only through `WF`, and reading a secret is
+  outside-world access. So the key comes from a new, generic `WF` capability, and the Task hands it
+  to its own scorer:
+
+  ```python
+  api_key = wf.credential("ALPHAGENOME_API_KEY")
+  scores = self.scorer.score(variants, conditions, api_key=api_key)
+  ```
+
+  The pieces, in their layers:
+  - **`CredentialName`** (`constants`): a `Literal` alias of the known secret names, starting with
+    `"ALPHAGENOME_API_KEY"`. The type checker rejects an unknown name before anything runs.
+  - **`Secret`** (`build_system/wf/`): a `@frozen` wrapper around the string whose `repr` and
+    `str` are masked, with `reveal()` to get the value. Only the production scorer calls
+    `reveal()`, when it builds the client. A stray log line or exception message therefore cannot
+    print the key.
+  - **`CredentialStore`** (`build_system/wf/`): an ABC with `get(name: CredentialName) -> Secret`.
+    - `YamlFileCredentialStore(path)` reads a YAML file of `NAME: value` entries. It reads the file
+      lazily, on the first request, so runs that never ask for a credential need no file. A missing
+      file or entry fails with a message naming the file and the entry to add.
+    - `InMemoryCredentialStore` holds a fixed mapping, for tests.
+  - **`WF.credential(name) -> Secret`**: delegates to the store. The store is a `make_wf`
+    parameter like `s3_access`; the default is a store that fails on any request with a message
+    saying no credentials file is configured.
+  - **The file's location** is a runner setting, because the runner builds `WF`. Its default, a
+    gitignored `credentials.yaml` at the repo root, is defined in
+    `mecfs_bio/analysis/runner/default_runner.py`, overridable by a `credentials_path` key in
+    `default_runner_config.yaml`. The runner passes a `YamlFileCredentialStore` for it to
+    `make_wf`. Add `credentials.yaml` to `.gitignore`. Neither the Task nor the assets layer knows
+    where the file is.
+
+  Why one named secret, not a dict of all credentials: each Task sees only the secret it asks for,
+  and a wrong name is a type error rather than a `KeyError` deep inside a run.
+
+  The key never enters a Task field, the asset, the meta, the sidecar or a log line. Credentials are
+  not part of the build trace, so rotating a key does not invalidate any asset.
+
+  Scope: the store is for new API keys, starting with this one. Synapse and AWS credentials stay as
+  they are, read by their own client libraries inside their own `WF` capabilities, and the GitHub
+  token stays in `tasks.py`.
+
+  Rejected alternative: the production scorer reading `~/.alphagenome_config.yaml` itself. It
+  works, but it makes a Task read a file outside the build system's view, which breaks the rule
+  that external access goes through `WF`.
 - **Condition panel.** A typed constant in `assets`: a tuple of attrs objects,
   `AlphaGenomeCondition(curie: str, label: str, lineage: ConditionLineage)`. `ConditionLineage` is
   a `Literal` alias in `constants` (for example `"immune"`, `"brain"`, `"muscle"`, …), so [B] and
@@ -266,8 +314,26 @@ column is dropped; `tidy_scores` adds it only "when applicable".
 - **Budget.** Calls ≈ variants × conditions. For example, 6 loci × (~40 credible-set + 50
   background) × 30 conditions ≈ 16k calls for tier 1, plus about 20 × 500 = 10k for tier 2.
   Exploratory loci add about 2.7k tier-1 calls each. If this is too slow (spike S2), cut background
-  to tier-1 immune+brain, or look up common variants in the precomputed GWAS panel first. Note the
-  panel is effect-filtered, so absence ≠ zero effect.
+  to tier-1 immune+brain, or take some scores from the precomputed GWAS panel instead of the API.
+  The panel is a weak substitute, for these reasons:
+  - **It is effect-filtered.** The download holds only (variant, gene, condition) rows whose
+    predicted effect passed a size cutoff. When a row is missing, the effect was not zero; it was
+    computed and then discarded for being small. Its value and sign are lost.
+  - **A missing row has two causes.** Either the variant was scored and filtered out, or it was
+    never scored: the panel covers only SNVs with gnomAD AF between 0.05 and 0.95, Open Targets
+    SuSiE credible-set SNVs, and TraitGym. Rare variants, indels and most DecodeME-specific
+    credible-set members fall in the second group. So before reading "missing" as "small", check
+    that the variant is in the panel's variant set.
+  - **What it can and cannot supply.** For a variant known to be in the panel, a missing row means
+    "below the release cutoff". If that cutoff is at least as loose as [C]'s call thresholds, the
+    panel gives the call indicator, which is enough for background call rates. It cannot give the
+    expected effect $E_l[\Delta_{gc}]$, which needs every score, small ones included, and it has
+    no per-channel values. Spike S5 finds the release cutoff.
+  - **It may be a different model.** The panel was made with the paper's distilled model; the API
+    model can change server-side. Mixing the two in one comparison needs the agreement check in S5.
+
+  So the panel can stand in only for background variants and only for call rates. Credible-set
+  members are always scored through the API.
 - **Resilience.** Use `call_with_retries` with an explicit `retry_on` tuple of the client's
   transient gRPC errors (UNAVAILABLE, RESOURCE_EXHAUSTED, DEADLINE_EXCEEDED). An API job can run for
   hours and the build system writes the asset only on completion. So checkpoint finished
@@ -555,7 +621,10 @@ loci with the existing per-locus generator and feed them through [A0a].
     EA is the hg38 REF (so `beta_alt` flips), a variant with `sign_trusted = false` (null
     `beta_alt`), an input already in hg38 (positions pass through), and a locus with no
     qualifying credible set that passes through as a status row;
-  - [B] checkpoint/resume (a fake that fails mid-run, then completes);
+  - [B] checkpoint/resume (a fake that fails mid-run, then completes), with a test `WF` whose
+    `InMemoryCredentialStore` holds a dummy key, so the credential plumbing runs too;
+  - `YamlFileCredentialStore`: reads an entry from a temporary file, fails clearly on a missing
+    file or entry, and `Secret` masks its value in `repr`;
   - [C] the α-weighting and direction rule on a hand-computable example.
 - Add-on: inject the LD source behind an ABC (production = Broad download; test = in-memory
   matrices). A unit test with two synthetic loci then checks that it writes the same per-locus
@@ -590,8 +659,10 @@ loci with the existing per-locus generator and feed them through [A0a].
   (L=10). Settle which run is canonical (base vs strict vs L=1/L=2).
 - **S5 – precomputed GWAS panel:** download it from
   https://deepmind.google.com/science/alphagenome/downloads (the page is JS-rendered; fetch it
-  manually). Inspect its format and condition IDs, and check whether it matches API scores for a few
-  overlapping variants.
+  manually; it is one 3.2 GB zip, `alphagenome2_predictions.zip`, that refused an unauthenticated
+  ranged request). Inspect its format and condition IDs. Find the effect cutoff used to filter it,
+  and whether it is at least as loose as [C]'s call thresholds. Check whether it matches API scores
+  for a few overlapping variants.
 - **S6 – terms:** confirm the terms of service allow publishing derived per-locus tables and figures
   on the docs site (with attribution).
 - **S7 – exploratory locus counts:** run `trait_loci.py` clumping on DecodeME at 5e-8, 1e-6 and 1e-5.
