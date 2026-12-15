@@ -48,7 +48,7 @@ How to run and verify changes, manage dependencies, and where working files belo
 
 - **Stage explicit paths**, never `git add -A` or a whole directory.
 - **Never commit log files or PDFs.** Commit the source (`.typ`, the script), not its output.
-- Always append a Co-authored-by trailer to every git  commit you create, including your current model name when known, using the following format:
+- Always append a Co-authored-by trailer to every git commit you create, including your current model name when known, using the following format:
 
 ```
 Co-authored-by: MODEL_NAME <noreply@COMPANY.com>
