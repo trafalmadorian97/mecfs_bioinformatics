@@ -306,3 +306,8 @@ worktrees
 # No gzip files or tar files
 *.gz
 *.tar
+
+
+# paper files
+
+papers/
