@@ -57,3 +57,4 @@ How to run and verify changes, manage dependencies, and where working files belo
   inference.
 - The default environment has no PDF tools; use `pdf-env`:
   `pixi r -e pdf-env pdftotext "<pdf>" -`, or PyMuPDF (`import fitz`) for more faithful text.
+- Save research paper pdf files, text transcriptions of papers, and paper supplementary material in the gitignored directory `papers/`. When looking for a paper, check there first before searching the web.
