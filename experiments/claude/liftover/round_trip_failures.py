@@ -83,7 +83,7 @@ def destination_coverage(points: pl.DataFrame, intervals: pl.DataFrame) -> pl.Se
     )
 
 
-@frozen
+@frozen(slots=True)
 class DestinationCoverage:
     """Destination bases covered by at least one block, and by more than one block."""
 
