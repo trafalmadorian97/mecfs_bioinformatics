@@ -11,9 +11,11 @@ For each fine-mapped DecodeME credible set, use AlphaGenome 2 (AG2) to propose a
 > candidate causal variant(s) → target gene(s) → cell type(s) → direction (does higher expression of
 > the gene raise or lower ME/CFS risk?)
 
-The answer should carry the fine-mapping uncertainty and a calibration against non-causal variants
-at the same locus. The output is a set of tables (and later figures) a human can turn into a docs
-page. No text under `docs/` is written by this work.
+The answer should carry the fine-mapping uncertainty and enough context for a reader to judge how
+much weight each candidate mechanism bears. It is a **ranked list of hypotheses, not a test**: see
+[Multiple comparisons](#multiple-comparisons-and-why-there-is-no-per-locus-test) for why no
+per-locus p-value is reported. The output is a set of tables (and later figures) a human can turn
+into a docs page. No text under `docs/` is written by this work.
 
 There are two tiers of loci:
 
@@ -26,8 +28,9 @@ There are two tiers of loci:
 Both tiers reach AG2 through one table interface, so AG2 never depends on how the loci were
 fine-mapped.
 
-Non-goals: genome-wide enrichment (item 2 of the assessment), changing SuSiE priors, and clinical
-interpretation of any kind.
+Non-goals: genome-wide enrichment of the kind in item 2 of the assessment (scoring all variants to
+partition heritability), changing SuSiE priors, and clinical interpretation of any kind. [C] does
+pool a call-rate enrichment over this trait's own credible sets, which needs no new scoring.
 
 ## Inputs already in the repo
 
@@ -72,7 +75,8 @@ summary statistics.
    │ long table: variant_id × condition × scorer × track × gene → raw_score
    ▼
 [C] AlphaGenomeCredibleSetSummaryTask
-   │ per locus × CS × gene × condition: alpha-weighted effect, P(call), direction vs trait, locus calibration
+   │ per locus × CS × gene × condition: alpha-weighted effect, P(call), direction vs trait,
+   │ local call-rate ratio; plus one pooled trait × condition enrichment (needs the panel, S5)
    ▼
 [D] tables / figures (parquet for docs, locus heatmaps); optional [E] ISM attribution for top variants
 ```
@@ -100,7 +104,7 @@ that NEA is known to be the REF of that build. [A] asserts both are present.
 | `cs` | Credible-set label (`L1`, …), **null** for variants in no credible set |
 | `alpha` | Per-set posterior α_lv for that set, null when `cs` is null |
 | `cs_purity` | Min absolute correlation of the set (from `purity.parquet`), null when `cs` is null |
-| `bg_cluster` | Background LD-cluster label (below), null for variants not drawn into the background |
+| `eaf` | Effect-allele frequency as fed to SuSiE. [A] uses it to match the local background on frequency |
 
 Every variant that entered SuSiE at the locus appears at least once: a single `cs = null` row if
 it is in no set. A variant in two overlapping sets gets one row per set. Including the non-member
@@ -121,23 +125,6 @@ Producers:
 Factor the per-run "SuSiE output directory → long table" conversion into one free function that
 both producers call.
 
-**Background LD clusters.** The producers also draw the locus background, because they are the
-ones that hold the LD matrix the SuSiE run used. Instead of scattered single variants, the
-background is a set of small LD clusters, so that it has the same correlated structure as a real
-credible set ([C], permutation null):
-
-1. Candidate anchors are variants with PIP < 0.01 that are in no credible set, matched roughly on
-   MAF and distance to the lead.
-2. Draw an anchor at random, and add its neighbours with r² ≥ `bg_min_r2` (default 0.8) to it,
-   excluding any variant with PIP ≥ 0.01, any credible-set member and any variant already in a
-   cluster. Cap the cluster at `bg_cluster_size` variants (default 5), keeping the highest-r²
-   neighbours.
-3. Repeat until `bg_n_clusters` clusters (default 30) are drawn, or anchors run out (record the
-   count).
-
-The drawn rows carry `bg_cluster`. A fixed seed, derived from `locus_id`, keeps the draw
-reproducible. The three parameters are parameters of both producers.
-
 ### [A] FineMapVariantsToHg38Task
 
 Produces the hg38, REF/ALT-oriented variant set to score.
@@ -145,9 +132,11 @@ Produces the hg38, REF/ALT-oriented variant set to score.
 - **Variants:**
   - every row with a non-null `cs`, optionally restricted to credible sets with
     `cs_purity ≥ min_purity` (default 0.5, the SuSiE convention);
-  - plus the locus **background**: every row with a non-null `bg_cluster` (drawn by the [A0]
-    producers as LD clusters, about 30 × 5 = 150 variants per locus by default). Background is
-    needed for calibration ([C]).
+  - plus a locus **background**: `n_background` variants (default 50) drawn from the rows with a
+    null `cs` and PIP < 0.01, matched in coarse bins of `eaf` and of distance to the lead, with a
+    seed derived from `locus_id`. It needs only the contract columns, no LD matrix. The background
+    gives [C] the local call rate: a descriptive figure for how often AG2 calls any nearby variant
+    for the same gene and cell type.
 
   A locus with no qualifying credible set passes through with zero rows and a status entry, not an
   error.
@@ -330,12 +319,10 @@ column is dropped; `tidy_scores` adds it only "when applicable".
   Add a small Task that snapshots `supported_conditions()` to parquet. That gives labels and
   ontology lineage, and an assertion that every panel CURIE is supported.
 - **Budget.** Calls ≈ variants × conditions; one call returns every gene and scorer for one
-  variant in one condition. For example, 6 loci × (~40 credible-set + ~150 background) × 30
-  conditions ≈ 34k calls for tier 1, plus about 20 × 500 = 10k for tier 2. The clustered background
-  is about three times the earlier 50-variant one; it buys a realistic permutation null ([C]).
-  Exploratory loci add about 5.7k tier-1 calls each, so the exploratory chain may use fewer
-  clusters. If this is too slow (spike S2), cut background to tier-1 immune+brain, or take some
-  scores from the precomputed GWAS panel instead of the API.
+  variant in one condition. For example, 6 loci × (~40 credible-set + 50 background) × 30
+  conditions ≈ 16k calls for tier 1, plus about 20 × 500 = 10k for tier 2. Exploratory loci add
+  about 2.7k tier-1 calls each. If this is too slow (spike S2), cut background to tier-1
+  immune+brain, or take some scores from the precomputed GWAS panel instead of the API.
   The panel is a weak substitute, for these reasons:
   - **It is effect-filtered.** The download holds only (variant, gene, condition) rows whose
     predicted effect passed a size cutoff. When a row is missing, the effect was not zero; it was
@@ -354,7 +341,9 @@ column is dropped; `tidy_scores` adds it only "when applicable".
     model can change server-side. Mixing the two in one comparison needs the agreement check in S5.
 
   So the panel can stand in only for background variants and only for call rates. Credible-set
-  members are always scored through the API.
+  members are always scored through the API. The same limits are what confine [C]'s pooled
+  trait-level enrichment to a call-rate comparison: the matched genome-wide rates can only ever be
+  rates of calls, never mean effects.
 - **Resilience.** Use `call_with_retries` with an explicit `retry_on` tuple of the client's
   transient gRPC errors (UNAVAILABLE, RESOURCE_EXHAUSTED, DEADLINE_EXCEEDED). An API job can run for
   hours and the build system writes the asset only on completion. So checkpoint finished
@@ -372,15 +361,16 @@ column is dropped; `tidy_scores` adds it only "when applicable".
 
 Turns per-variant scores into per–credible-set mechanism hypotheses. It answers, for each credible
 set: if the causal variant is one of these, which gene does AG2 say it changes, in which cell type,
-in which direction, and is that more than other variants would show? "Other variants" is read two
-ways, by two nulls: the variant's neighbours at the same locus, and variants in similar positions
-elsewhere in the genome.
+and in which direction? Its output is a **ranked list of candidate mechanisms**, each with the
+information a reader needs to judge how much to trust it. It is prioritisation, not discovery, and
+it reports no per-locus p-value.
 
 The AG2 paper has no per-locus test to copy. Its GWAS statistics all pool credible sets across many
 loci: a one-sided Fisher test per trait and condition against genome-wide common variants, call
 rates per PIP bin relative to PIP ≤ 0.01, and block-bootstrap intervals. Its locus examples (ETS2,
-SCUBE3) are qualitative. Here each of a handful of loci is read on its own, with no pooling, so the
-numbers below are calibrations to report, not proofs.
+SCUBE3) are qualitative. The one inferential statistic here follows the paper and pools across
+loci ([Trait-level enrichment](#trait-level-enrichment-pooled-across-loci)); everything reported per
+locus is descriptive.
 
 #### Symbols
 
@@ -396,8 +386,8 @@ Indices:
 Sets:
 
 - $S_l$: the scored members of credible set $l$ (after the `min_purity` filter in [A]).
-- $B$: the background variants scored at the same locus, the union of its LD clusters
-  $B_1, \dots, B_K$ (PIP < 0.01, drawn by the [A0] producers).
+- $B$: the background variants scored at the same locus (PIP < 0.01, in no credible set, drawn by
+  [A]).
 
 Quantities from SuSiE and the GWAS:
 
@@ -477,17 +467,20 @@ Quantities from AG2 ([B]):
   r_B(g, c) = \frac{k_B(g, c)}{|B|}, \qquad k_B(g, c) = \sum_{v \in B} \mathrm{call}_{vgc}
   $$
 
-- **Background enrichment**: how much more often the credible set is called than its low-PIP
+- **Local call-rate ratio**: how much more often the credible set is called than its low-PIP
   neighbours. A pseudocount keeps it finite when no background variant is called:
 
   $$
   \mathrm{enr}_l(g, c) = \frac{P_l(\mathrm{call}_{gc})}{(k_B(g, c) + 0.5) / (|B| + 1)}
   $$
 
-  A gene–cell pair called as often for background variants as for the credible set reflects the
-  region (a strongly regulated gene, a dense enhancer cluster), not a causal mechanism. Its
-  significance comes from the local permutation null below, not from a 2×2 test: members of a
-  credible set are in strong LD, so they are not independent draws.
+  It is reported as a **descriptive figure, with no p-value attached**. A ratio near 1 says AG2
+  calls the whole neighbourhood for $(g, c)$, so the call carries little information specific to
+  this credible set. It does *not* say the set acts through some other gene: a gene whose promoter
+  sits in the window may well be the true target of the causal variant and of its neighbours alike.
+  Read a high ratio as "specific to these variants" and a low one as "not specific", never as
+  evidence for or against $g$ being the target. No test is computed from it, both because of that
+  ambiguity and because credible-set members are in strong LD and so are not independent draws.
 - **Direction of effect.** For a member $v$ with `sign_trusted`:
 
   $$
@@ -509,65 +502,99 @@ Quantities from AG2 ([B]):
   It lies in $[-1, 1]$; null when $C_l$ is empty. Values near ±1 mean the plausible causal
   variants agree; values near 0 flag a set whose top variants disagree.
 
-#### Multiple comparisons and the two nulls
+#### Multiple comparisons, and why there is no per-locus test
 
 Each credible set is compared over many (g, c) pairs: about 20 genes × 30 tier-1 conditions, or
-several thousand pairs in tier 2. Ranking pairs by enrichment and reading the top one guarantees an
-impressive-looking pair by chance. The maximum over channels inside a call adds a smaller version
-of the same effect; the paper's thresholds were calibrated with that maximum, so it is already
-priced into $\tau_s$ and $\tau_a$, and it applies equally to background variants. The nulls below
-handle the larger problem, the maximum over pairs. Every ranked table also reports the number of
-pairs tested. Both nulls use tier-1 conditions only.
+several thousand pairs in tier 2. Ranking pairs and reading the top one guarantees an
+impressive-looking pair. The honest response is to say so, not to compute a per-locus p-value, for
+two reasons.
 
-**Local null: permutation over background LD clusters.** Question: is this credible set more
-strongly tied to the pair than its neighbours at the same locus?
+- **There is no sampling noise for a per-locus test to measure.** AG2 is deterministic: a variant
+  always gets the same score. The uncertainty in the question "does this set act through $g$ in
+  $c$?" is of two kinds: which member is causal, which the $\tilde\alpha$ weighting already carries;
+  and whether AG2's prediction is right, which is model error. A permutation or matched-variant
+  null measures neither. It measures whether the prediction is *unusual*, and unusual is not true.
+- **An unusual-ness test answers the wrong question.** The two nulls an earlier version of this
+  design proposed fail in the same way, from opposite directions:
+  - A *local* null (credible set versus other variants at the same locus) cannot be rejected when
+    most variants at the locus are called for $g$ — which is exactly what happens when $g$ is a
+    strongly regulated gene whose promoter sits in the window, the case where $g$ is most likely to
+    be the real target. Failing to reject says nothing about whether the set acts through $g$.
+  - A *per-locus genome-wide* null (credible set versus matched variants elsewhere) cannot be
+    rejected when variants generally affect the genes near them, which they do. Again it says
+    nothing about $g$.
 
-1. Statistic: the set's best call probability over all tier-1 pairs,
-   $T_l = \max_{g,c} P_l(\mathrm{call}_{gc})$.
-2. Pseudo-sets: draw background clusters at random until the pseudo-set has $|S_l|$ variants
-   (truncating the last cluster). Give its variants the real set's weights $\tilde\alpha_{lv}$,
-   sorted in decreasing order, with the largest weight on the first cluster's anchor. Compute
-   $T^*$ over the same pairs. Repeat $N$ times (default 1000; no API calls, since every background
-   variant is already scored).
-3. Set-level p-value: $p_l = \left(1 + \#\{T^* \ge T_l\}\right) / (1 + N)$.
-4. Pair-level adjusted p-values by the max-T method (Westfall and Young): for each pair,
-   $\tilde p_l(g, c) = \left(1 + \#\{T^* \ge P_l(\mathrm{call}_{gc})\}\right) / (1 + N)$. This
-   controls the family-wise error over all pairs at the locus.
+  Each tests a property of the neighbourhood, not of the hypothesis. The machinery they needed, an
+  LD-clustered background drawn by the [A0] producers and max-T adjusted pair p-values, is removed
+  with them; that is also what brings tier 1 back to about 16k API calls.
 
-Limits:
-- **Conservative when one gene dominates.** Background clusters lie in the same window, so they
-  are scored against the same genes. If one strongly expressed gene with many regulatory elements
-  dominates the locus, background clusters are often called for it too. The local null then has
-  little power to support that gene. It answers "do these variants, rather than any nearby,
-  act through g?", not "is g the target gene?".
-- **Large sets are built from several clusters**, which are less correlated than one real set, so
-  the null is a little too narrow for them.
-- **Resolution.** The number of distinct pseudo-sets is limited by the number of clusters. Report
-  the number of clusters drawn per locus.
+So [C] reports, instead of a p-value:
 
-**Genome-wide null: matched panel variants.** Question: is this call unusual for a variant in this
-kind of position and cell type? It needs no API calls, because the precomputed GWAS panel already
-covers about 6.1M common gnomAD SNVs genome-wide.
+- **the number of (g, c) pairs examined**, on every ranked table, so a reader can discount the top
+  one appropriately;
+- **how concentrated the credible set is**: $|S_l|$, the top member's $\tilde\alpha$, the dropped
+  α mass and `cs_purity`. A diffuse set makes any mechanism claim weak regardless of its scores;
+- **whether the selected channel was observed or imputed** for that condition
+  (`imputation_mode`), and the channel sign agreement $q_{vgc}$;
+- **the local call-rate ratio** $\mathrm{enr}_l(g, c)$, read as specificity only, with the caveat
+  above;
+- **AG2's own published accuracy** on fine-mapped eQTLs, in the write-up, as the calibration for
+  how often a call of this kind is right;
+- **agreement with independent evidence**, which is the only thing here that can corroborate a
+  specific gene: pQTL/eQTL colocalisation (PP4), MR direction, and POPs or MAGMA gene ranks (see
+  Cross-reference).
 
-- Statistic, per (set, condition): the α-weighted probability that the causal variant is called
-  for any gene in $c$, $P_l(\mathrm{call}_{\cdot c}) = \sum_{v \in S_l} \tilde\alpha_{lv}\,
-  \max_g \mathrm{call}_{vgc}$. It is per condition, not per gene, because genes differ between
-  loci. This is the quantity the paper's own cell-type test uses.
-- Matched rate: for each member $v$, the call rate in $c$ among panel variants on other
-  chromosomes in the same bins of distance to the nearest protein-coding TSS and of gnomAD allele
-  frequency. The expected value under the null is the α-weighted mean of these rates; report the
-  ratio and a binomial tail probability as descriptive numbers.
+The maximum over channels inside a call adds a smaller selection effect. The paper's thresholds were
+calibrated with that maximum, so it is priced into $\tau_s$ and $\tau_a$, and it applies equally to
+background variants; $E_l[\Delta_{gc}]$ avoids it by averaging over channels.
+
+#### Trait-level enrichment, pooled across loci
+
+One inferential statistic survives, and only because pooling changes what it asks. Across all of a
+trait's credible sets: **are this trait's fine-mapped variants called in condition $c$ more often
+than matched variants genome-wide?**
+
+This is a question about the trait, not about any gene. A gene that happens to sit beside one locus
+cannot produce the answer, because the statistic never fixes a gene: it asks only whether the
+causal variant is called for *some* gene. It is the paper's own cell-type test, and it is what
+"which biological systems does this trait act through?" translates into.
+
+- Statistic, per (set, condition): the α-weighted probability that the causal variant is called for
+  any gene in $c$,
+
+  $$
+  P_l(\mathrm{call}_{\cdot c}) = \sum_{v \in S_l} \tilde\alpha_{lv}\, \max_g \mathrm{call}_{vgc}
+  $$
+
+  Pool over the trait's credible sets: the observed total is $\sum_l P_l(\mathrm{call}_{\cdot c})$
+  out of $L$ sets.
+- Matched expectation: for each member $v$, the call rate in $c$ among precomputed-panel variants on
+  other chromosomes in the same bins of
+  - distance to the nearest protein-coding TSS,
+  - gnomAD allele frequency,
+  - **number of protein-coding genes in the scored window** (±524 kb). A variant is called for "any
+    gene" more readily when more genes are in reach, so without this bin the statistic partly
+    measures gene density. The count comes from the same GENCODE annotation for panel and credible-set
+    variants alike. Matching on genes *expressed* above $\tau_a$ in $c$ would be better, but needs
+    the panel's REF predictions, which the effect-filtered release does not carry.
+
+  The expected total is the α-weighted sum of these rates. Report the ratio, and a Poisson-binomial
+  or block-bootstrap interval over loci (the paper block-bootstraps; with few loci the interval will
+  be wide).
 - A new Task, `AlphaGenomePanelCallRateTask`, turns the panel into a table of call rates per
-  condition × distance bin × frequency bin, so [C] reads a small table rather than the panel.
+  condition × distance bin × frequency bin × gene-count bin, so [C] reads a small table rather than
+  the panel.
+- **Power.** With six genome-wide loci this will have almost none; it is reported with its interval
+  and not read as a test. The exploratory tier supplies more sets but noisier ones. Pooling the two
+  tiers is a decision for whoever runs it (Q4), not a default.
 - Depends on spike S5: the panel's release cutoff must be at least as loose as $\tau_s, \tau_a$,
-  and panel and API calls must agree on overlapping variants. If either fails, this null is
-  dropped from v1 rather than computed from API calls, which would cost tens of thousands of calls
-  per condition.
-
-Report both nulls side by side. They fail in different ways: the local null when one gene
-dominates the locus, the genome-wide null when matching on position and frequency misses what
-makes the locus unusual (LD structure, gene density). Positive controls should pass at least the
-genome-wide null.
+  and panel and API calls must agree on overlapping variants. If either fails, this statistic is
+  dropped rather than computed from API calls, which would cost tens of thousands of calls per
+  condition.
+- Matching works only because the comparison is per condition and not per gene. AG2 scores a variant
+  from 1 Mb of sequence centred on it and returns values only for genes annotated inside that
+  window, so no score for a fixed gene exists for variants elsewhere in the genome. A gene-specific
+  genome-wide comparison is therefore impossible to construct, whatever null one would want.
 
 #### The two thresholds
 
@@ -578,7 +605,8 @@ single-cell eQTLs (PIP > 0.9) in 26 blood immune conditions, where they gave abo
 enrichment of calls for fine-mapped eQTLs over background variants.
 
 They decide every thresholded output of [C]:
-- which triples are calls, and therefore $P_l(\mathrm{call}_{gc})$, $r_B$ and the enrichment;
+- which triples are calls, and therefore $P_l(\mathrm{call}_{gc})$, $r_B$, the local call-rate
+  ratio and the pooled trait-level enrichment;
 - which channel is selected for $s_{vgc}$, and the channels counted in $q_{vgc}$;
 - which members enter the direction agreement $D_l$;
 - the "called" marker on the [D] heatmaps.
@@ -603,22 +631,28 @@ summary reports when a top call rests on an indel.
 
 #### Outputs and cross-reference
 
-- **Outputs** (with `locus_id` and `locus_tier` on every row):
-  - a ranked table per credible set with columns cs, gene, condition, lineage, $E_l[\Delta_{gc}]$,
-    $P_l(\mathrm{call}_{gc})$, $D_l(g, c)$, background enrichment $\mathrm{enr}_l(g, c)$, the
-    max-T adjusted local p-value $\tilde p_l(g, c)$, dropped α mass, top variant, $\tilde\alpha$
-    of the top variant, its selected channel, that channel's `imputation_mode` (observed in
-    training or imputed for this condition), its channel sign agreement $q_{vgc}$ and `is_indel`;
-  - a per-set table with the number of pairs tested, $T_l$, the set-level local p-value $p_l$, the
-    number of background clusters, and, per condition, $P_l(\mathrm{call}_{\cdot c})$ with its
-    genome-wide matched rate and ratio;
+- **Outputs** (with `locus_id` and `locus_tier` on every row). No column is a p-value; the ranked
+  table is ordered by $P_l(\mathrm{call}_{gc})$, then $|E_l[\Delta_{gc}]|$.
+  - a ranked table per credible set: cs, gene, condition, lineage, $E_l[\Delta_{gc}]$,
+    $P_l(\mathrm{call}_{gc})$, $D_l(g, c)$, the local call-rate ratio $\mathrm{enr}_l(g, c)$, the
+    background count $k_B(g, c)$ it came from, top variant, $\tilde\alpha$ of the top variant, its
+    selected channel, that channel's `imputation_mode` (observed in training or imputed for this
+    condition), its channel sign agreement $q_{vgc}$, and `is_indel`;
+  - a per-set table of the things that qualify every row of the above: $|S_l|$, `cs_purity`, the
+    dropped α mass, the number of (g, c) pairs examined, the number of background variants scored,
+    and, per condition, $P_l(\mathrm{call}_{\cdot c})$;
+  - a per-trait pooled table: condition, number of sets, observed $\sum_l P_l(\mathrm{call}_{\cdot c})$,
+    matched expectation, ratio and interval (the one inferential output; absent if S5 fails);
   - a compact cross-locus summary;
   - a locus status table: scored, no qualifying credible set, failed mapping.
 
   Written with `dataframe_output.write_parquet_table` (zstd, byte-stream-split floats).
-- **Cross-reference, a later step.** Join on Ensembl/UniProt IDs with protein coloc PP4 results
-  (PPP, deCODE, CSF), MAGMA/POPs gene ranks and MR direction, where they exist. Agreement in
-  direction between AG2 and pQTL/MR is the most persuasive result this work can produce.
+- **Cross-reference, a later step, and the main source of per-gene evidence.** Join on
+  Ensembl/UniProt IDs with protein coloc PP4 results (PPP, deCODE, CSF), MAGMA/POPs gene ranks and
+  MR direction, where they exist. Since [C] computes no per-locus test, independent agreement is
+  what raises a candidate above "AG2 says so": it is evidence about the specific gene, from data
+  AG2 never saw. Agreement in direction between AG2 and pQTL/MR is the most persuasive result this
+  work can produce.
 
 ### [D] Figures, and optional [E] attribution
 
@@ -704,9 +738,11 @@ the store.
   fraction of loci are noise. Winner's curse also inflates their effect estimates. AG2 cannot
   validate a locus: almost any 1 Mb window contains some variant with a predicted effect in some
   cell type, so a mechanism story is always available.
-- **The two nulls in [C] are what make these results interpretable.** Report exploratory
-  results separately from the genome-wide tier, with the local and genome-wide null columns
-  first. Do not mix the two tiers in ranked lists.
+- **Nothing in [C] can tell a false locus from a real one.** There is no per-locus test, and there
+  could not be a useful one: AG2 will produce a plausible mechanism for a noise locus as readily as
+  for a real one, because the prediction depends only on the sequence. Report exploratory results in
+  a separate table from the genome-wide tier, never mixed into one ranked list, and lead with the
+  locus's GWAS evidence (lead p, $|S_l|$, purity) rather than its AG2 scores.
 - **Credible sets will be diffuse or missing.** With |z| around 5, SuSiE often finds no credible set
   or large, low-purity ones. Then the α weighting spreads thin and calls become uninformative. The
   `min_purity` filter in [A] drops such sets, and the status table records why a locus produced
@@ -745,11 +781,13 @@ loci with the existing per-locus generator and feed them through [A0a].
     file or entry, and `Secret` masks its value in `repr`;
   - [C] the α-weighting, the channel mean, the sign agreement and the direction rule on a
     hand-computable example;
-  - [C] the permutation null: a synthetic locus where the credible set is called and the
-    background is not gives a small $p_l$, and one where every variant is called gives
-    $p_l$ near 1;
-  - the background cluster draw: clusters respect `bg_min_r2` and `bg_cluster_size`, exclude
-    credible-set members, and are reproducible for a fixed `locus_id`;
+  - [C] the local call-rate ratio, including the pseudocount path where no background variant is
+    called;
+  - [C] the pooled trait-level enrichment against a hand-built matched-rate table, including the
+    gene-count bin;
+  - [A]'s background draw: it takes `n_background` variants, excludes credible-set members and
+    variants with PIP ≥ 0.01, spans the frequency and distance bins, and is reproducible for a
+    fixed `locus_id`;
 - Add-on: inject the LD source behind an ABC (production = Broad download; test = in-memory
   matrices). A unit test with two synthetic loci then checks that it writes the same per-locus
   output as the extracted SuSiE core, plus the right statuses (one `fine_mapped`, one
@@ -788,7 +826,10 @@ loci with the existing per-locus generator and feed them through [A0a].
   manually; it is one 3.2 GB zip, `alphagenome2_predictions.zip`, that refused an unauthenticated
   ranged request). Inspect its format and condition IDs. Find the effect cutoff used to filter it,
   and whether it is at least as loose as [C]'s call thresholds. Check whether it matches API scores
-  for a few overlapping variants. Both decide whether [C]'s genome-wide null is in v1.
+  for a few overlapping variants. Both decide whether [C]'s pooled trait-level enrichment, its one
+  inferential statistic, is in v1 at all. Also record whether the panel carries gnomAD allele
+  frequency and enough variant coordinates to compute the distance and gene-count bins, which the
+  matching needs.
 - **S6 – terms:** confirm the terms of service allow publishing derived per-locus tables and figures
   on the docs site (with attribution).
 - **S7 – exploratory locus counts:** run `trait_loci.py` clumping on DecodeME at 5e-8, 1e-6 and 1e-5.
@@ -814,6 +855,10 @@ loci with the existing per-locus generator and feed them through [A0a].
   conditions have only one or two observed channels. Restricting to observed channels would also
   change the number of channels the maximum is taken over, which the paper's threshold calibration
   assumed fixed.
+- **Q4.** Should the pooled trait-level enrichment pool the exploratory tier with the genome-wide
+  one? Pooling buys the only thing it lacks, sets; it also admits sets from loci that may be noise,
+  which dilutes the signal rather than biasing it. Leaning: compute it for each tier separately and
+  for the union, and report all three, since it is cheap once the matched-rate table exists.
 
 ## Known caveats to carry into any write-up
 
@@ -830,3 +875,10 @@ loci with the existing per-locus generator and feed them through [A0a].
   add-on caveats).
 - Predictions are cis-only and correlational. They support hypotheses for experiments, not
   conclusions.
+- **No per-locus result carries a p-value**, by design. A write-up must not describe a gene as
+  "significant"; the defensible claims are "AG2 calls this variant for this gene in this cell type"
+  and "this agrees (or not) with the pQTL/coloc/POPs evidence". The only pooled statistic is per
+  trait and per cell type, and it says nothing about any individual gene.
+- AG2 scores a variant from 1 Mb of sequence centred on it, so it can only ever name genes within
+  about ±524 kb. A target gene outside that window is invisible, and absence of a gene from the
+  output is not evidence against it.
