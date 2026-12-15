@@ -29,8 +29,57 @@ Both tiers reach AG2 through one table interface, so AG2 never depends on how th
 fine-mapped.
 
 Non-goals: genome-wide enrichment of the kind in item 2 of the assessment (scoring all variants to
-partition heritability), changing SuSiE priors, and clinical interpretation of any kind. [C] does
-pool a call-rate enrichment over this trait's own credible sets, which needs no new scoring.
+partition heritability), changing SuSiE priors, and clinical interpretation of any kind. Defer
+pooled enrichment and the multi-locus add-on until the pilot has been reviewed.
+
+## Initial experiment
+
+Can we recover a target gene when the variant posterior is diffuse? Use existing per-locus
+Tasks and [A0a] through [C]. The deliverable is a short list of gene, condition and direction
+hypotheses with the evidence for each, including loci where no candidate stands out. Five
+nonempty loci give little information about trait-wide enrichment.
+
+Use standard-filtered, palindromes-kept **uniform SuSiE, L=10** as the primary analysis.
+Repeat the summaries with the existing external and internal PolyFun priors. Functional
+annotations used by PolyFun may favour variants that AG2 also predicts to be regulatory.
+Treat an increase in support under PolyFun as prior sensitivity, never independent replication.
+
+### Starting point and run order
+
+The entries below give **set size / percentage of mass in the top member / percentage in
+the top five**, rounded from the standard L=10 `combined_cs.parquet` files behind the
+[DecodeME analyses](../../../docs/Analysis/ME_CFS/DecodeME/Fine_Mapping/). Normalise alpha
+within each reported set before mapping. These are planning figures, before any AG2 scoring.
+
+| GRCh37 locus | Uniform | External PolyFun | Internal PolyFun |
+|---|---:|---:|---:|
+| chr15 54–55 Mb | 147 / 21 / 25 | 147 / 21 / 25 | 148 / 20 / 25 |
+| chr1 173–174 Mb | 75 / 4 / 19 | 26 / 34 / 80 | 48 / 13 / 48 |
+| chr17 50–51 Mb | 63 / 6 / 22 | 47 / 23 / 68 | 59 / 9 / 34 |
+| chr20 47–48 Mb, L2 | 1 / 100 / 100 | 1 / 100 / 100 | 1 / 100 / 100 |
+| chr20 47–48 Mb, L3 | 86 / 11 / 24 | 35 / 23 / 73 | 67 / 12 / 47 |
+| chr6 97–99 Mb | 84 / 5 / 19 | none | none |
+| chr6 26–27 Mb | none | none | none |
+
+1. **Controls first.** Freeze the panel, thresholds, ranking rules and matching procedure.
+   Include chondrocytes for the height control. Run the positive controls and resolution
+   benchmark below before inspecting DecodeME. Investigate failures before interpreting hits.
+2. **First three loci.** Score the union across priors in tier 1. On chr15 ask whether
+   15:55158922 stands out functionally despite the long tail. On chr1 check whether the
+   leading variants converge on one gene and repeat without indels. On chr17 compare CA10
+   against all local genes, especially for 17:50291040, 17:50299079 and 17:50296459.
+   Review both rankings below and record the evidence for and against each candidate.
+3. **Remaining loci.** Run chr20 under both standard and strict filtering for every prior.
+   Strict filtering yields one set of 58, 36 and 55 members respectively. Flag the loss of
+   the 20:47743125 singleton and review association QC before interpreting any hit there.
+   Include chr6 97–99 Mb as the diffuse uniform-only case. Record missing sets explicitly,
+   including chr6 26–27 Mb, and skip scoring when all runs are empty.
+4. **Review before expansion.** Compare recovery at DecodeME-like resolution with the
+   original controls and inspect cross-prior stability, coverage, independent evidence
+   where available and measured cost. Proceed to exploratory loci only if controls retain
+   useful gene rankings and the pilot produces interpretable candidates worth following up.
+   Otherwise report limitations and revisit coverage or scoring. A null result cannot
+   exclude regulatory effects in unrepresented contexts.
 
 ## Inputs already in the repo
 
@@ -89,13 +138,14 @@ exploratory locus therefore never needs a new Task object.
 ### [A0] The fine-map variant table: the contract
 
 This is the only thing [A] consumes. It is a long parquet in the **fine-mapping build**, with one
-row per (locus, variant, credible-set membership). Its meta records that build and the
+row per (locus, run, variant, credible-set membership). Its meta records that build and the
 `HarmonizationInfo` of the GWAS fed to SuSiE, copied by the producer from the input GWAS meta, so
 that NEA is known to be the REF of that build. [A] asserts both are present.
 
 | Column | Meaning |
 |--------|---------|
 | `locus_id` | Stable locus label, e.g. `chr1_174128548` (chrom + lead position). Use `LOCUS_ID_COL` from `constants/protein_coloc_constants.py` |
+| `run_id` | Stable key encoding prior, filtering and L. Carry through membership, status and summary tables |
 | `locus_tier` | `Literal["genome_wide", "exploratory"]` |
 | chrom, pos, EA, NEA, rsID | gwaslab column constants, in the fine-mapping build, as fed to SuSiE |
 | `beta` | Marginal effect of EA on the trait, as fed to SuSiE |
@@ -114,7 +164,7 @@ directory.
 Producers:
 
 - **[A0a] `SusieRunsToFineMapTableTask`**, the adapter for the existing per-locus runs. It takes a
-  mapping `locus_id → SusieRFinemapTask` and reads `pip.parquet`, `alpha.parquet`, `purity.parquet`
+  mapping `(locus_id, run_id) → SusieRFinemapTask` and reads `pip.parquet`, `alpha.parquet`, `purity.parquet`
   and the filtered GWAS from each run's directory. It concatenates them and tags them
   `locus_tier="genome_wide"`. The mapping is explicit (named `locus_id`s), so the six docs loci keep
   their stable labels.
@@ -132,6 +182,10 @@ Produces the hg38, REF/ALT-oriented variant set to score.
 - **Variants:**
   - every row with a non-null `cs`, optionally restricted to credible sets with
     `cs_purity ≥ min_purity` (default 0.5, the SuSiE convention);
+  - preserve each run's memberships and weights separately. Score each unique hg38
+    (chrom, pos, REF, ALT) once per condition and scorer configuration, then join back.
+    For shared background use only variants present with null cs and PIP below 0.01 in
+    every compared run. Fix the matching anchor to the primary lead across runs.
   - plus a locus **background**: `n_background` variants (default 50) drawn from the rows with a
     null `cs` and PIP < 0.01, matched in coarse bins of `eaf` and of distance to the lead, with a
     seed derived from `locus_id`. It needs only the contract columns, no LD matrix. The background
@@ -313,14 +367,16 @@ column is dropped; `tidy_scores` adds it only "when applicable".
   - *Tier 2, all supported conditions (~500):* scored only for the lead variant per credible set
     and variants with alpha ≥ 0.1, for an unbiased cell-type scan.
 
-  Which tiers run is a parameter of [B]. By default the genome-wide chain runs tiers 1 + 2 and the
+  Which tiers run is a parameter of [B]. The pilot uses tier 1 only. After the pilot the genome-wide chain runs tiers 1 + 2 and the
   exploratory chain runs tier 1 only.
 
   Add a small Task that snapshots `supported_conditions()` to parquet. That gives labels and
   ontology lineage, and an assertion that every panel CURIE is supported.
 - **Budget.** Calls ≈ variants × conditions; one call returns every gene and scorer for one
-  variant in one condition. For example, 6 loci × (~40 credible-set + 50 background) × 30
-  conditions ≈ 16k calls for tier 1, plus about 20 × 500 = 10k for tier 2. Exploratory loci add
+  variant in one condition. The primary pilot has 456 membership
+  rows before deduplication. With 50 background variants per nonempty locus and 30 conditions
+  this gives (456 + 250) × 30 = 21,180 calls before deduplication, other runs, controls and
+  larger matched pools. Price the actual union after [A] before submitting requests. Exploratory loci add
   about 2.7k tier-1 calls each. If this is too slow (spike S2), cut background to tier-1
   immune+brain, or take some scores from the precomputed GWAS panel instead of the API.
   The panel is a weak substitute, for these reasons:
@@ -395,8 +451,8 @@ Quantities from SuSiE and the GWAS:
   $l$. Over all variants at the locus, $\sum_v \alpha_{lv} = 1$.
 - $\tilde\alpha_{lv}$: $\alpha_{lv}$ renormalised over the scored members,
   $\tilde\alpha_{lv} = \alpha_{lv} / \sum_{u \in S_l} \alpha_{lu}$. The dropped mass
-  $1 - \sum_{u \in S_l} \alpha_{lu}$ is reported alongside (at least 0.05 by construction of a 95%
-  credible set, more if members failed to map).
+  $1 - \sum_{u \in S_l} \alpha_{lu}$ is reported alongside (at most 0.05 for an intact 95%
+  credible set, potentially more if members failed to map).
 - $\beta^{\mathrm{alt}}_v$: the marginal GWAS effect of the ALT allele of $v$ on the trait (log
   odds ratio for ME/CFS), from [A]; null when `sign_trusted` is false.
 
@@ -502,6 +558,39 @@ Quantities from AG2 ([B]):
   It lies in $[-1, 1]$; null when $C_l$ is empty. Values near ±1 mean the plausible causal
   variants agree; values near 0 flag a set whose top variants disagree.
 
+#### Two complementary rankings
+
+Publish both views side by side for each run and set. Use the same complete tier-1 panel
+for comparisons. Keep any selective tier-2 follow-up separate.
+
+- **Distributed evidence.** Rank gene–condition pairs by call probability, breaking ties by
+  absolute expected effect. Show the continuous effect even when no variant passes. Report
+  the number of distinct called variants, their IDs and weights, the largest contributor's
+  fraction of called mass and how many have trusted directions. Agreement from one signed
+  variant says nothing about convergence.
+- **Single-variant evidence.** Independently rank pairs by the largest absolute selected
+  score among called members. Leave the peak null if none qualify. Show the winning allele,
+  signed score, direction if trusted, original and normalised alpha, PIP, channel metadata,
+  indel flag and matched percentile. This view can surface a large effect carried by one
+  member of a diffuse set. Neither rank estimates gene causality.
+
+For the percentile, enlarge [A]'s local pool beyond 50 as needed. Draw 1,000 seeded sets
+from scored background, without replacement within each draw, matching the scored set's
+size, frequency and distance bins and SNV/indel composition. Reuse scores across draws.
+For each pair repeat the same channel and variant selection with comparable gene coverage,
+using zero for a fully observed draw with no calls. Report the percentage of draw maxima
+strictly below the observed peak. For the overall winner also compare with the maximum
+over the full gene and condition search in each draw. Record seed, pool size, distinct draws
+and matching failures. If the pool or API budget cannot support varied matched sets, leave
+the percentile null and explain why. Effect-filtered panel data cannot supply these maxima.
+LD and regulatory context can differ between sets, so these are descriptive comparisons.
+
+Compare runs by locus, stable gene ID and condition. Show set overlap by harmonised allele,
+ranks, support, contributing variants and direction side by side. Flag changed drivers,
+direction reversals, missing sets and split or merged signals. Never equate component
+numbers across fits or assign zero support to an absent fit. Report top-five mass and the
+minimum number of members carrying half the mass before and after mapping.
+
 #### Multiple comparisons, and why there is no per-locus test
 
 Each credible set is compared over many (g, c) pairs: about 20 genes × 30 tier-1 conditions, or
@@ -526,20 +615,20 @@ two reasons.
 
   Each tests a property of the neighbourhood, not of the hypothesis. The machinery they needed, an
   LD-clustered background drawn by the [A0] producers and max-T adjusted pair p-values, is removed
-  with them; that is also what brings tier 1 back to about 16k API calls.
+  with them. The descriptive percentiles above reuse [A]'s scored local pool.
 
 So [C] reports, instead of a p-value:
 
 - **the number of (g, c) pairs examined**, on every ranked table, so a reader can discount the top
   one appropriately;
 - **how concentrated the credible set is**: $|S_l|$, the top member's $\tilde\alpha$, the dropped
-  α mass and `cs_purity`. A diffuse set makes any mechanism claim weak regardless of its scores;
+  α mass and `cs_purity`. Distinguish a lone low-weight hit from convergence on one gene;
 - **whether the selected channel was observed or imputed** for that condition
   (`imputation_mode`), and the channel sign agreement $q_{vgc}$;
 - **the local call-rate ratio** $\mathrm{enr}_l(g, c)$, read as specificity only, with the caveat
   above;
-- **AG2's own published accuracy** on fine-mapped eQTLs, in the write-up, as the calibration for
-  how often a call of this kind is right;
+- **AG2's own published accuracy** on fine-mapped eQTLs, in the write-up, as context only. It does not
+  estimate the probability of a correct DecodeME gene assignment;
 - **agreement with independent evidence**, which is the only thing here that can corroborate a
   specific gene: pQTL/eQTL colocalisation (PP4), MR direction, and POPs or MAGMA gene ranks (see
   Cross-reference).
@@ -549,6 +638,9 @@ calibrated with that maximum, so it is priced into $\tau_s$ and $\tau_a$, and it
 background variants; $E_l[\Delta_{gc}]$ avoids it by averaging over channels.
 
 #### Trait-level enrichment, pooled across loci
+
+Skip this analysis in the pilot. In a larger analysis use one prespecified fit per locus,
+keeping sensitivity runs separate and resampling whole loci.
 
 One inferential statistic survives, and only because pooling changes what it asks. Across all of a
 trait's credible sets: **are this trait's fine-mapped variants called in condition $c$ more often
@@ -641,9 +733,10 @@ summary reports when a top call rests on an indel.
   - a per-set table of the things that qualify every row of the above: $|S_l|$, `cs_purity`, the
     dropped α mass, the number of (g, c) pairs examined, the number of background variants scored,
     and, per condition, $P_l(\mathrm{call}_{\cdot c})$;
-  - a per-trait pooled table: condition, number of sets, observed $\sum_l P_l(\mathrm{call}_{\cdot c})$,
+  - an optional post-pilot per-trait pooled table: condition, number of sets, observed $\sum_l P_l(\mathrm{call}_{\cdot c})$,
     matched expectation, ratio and interval (the one inferential output; absent if S5 fails);
-  - a compact cross-locus summary;
+  - the single-variant ranking, matched maxima diagnostics and cross-run comparison above,
+    plus a compact cross-locus summary;
   - a locus status table: scored, no qualifying credible set, failed mapping.
 
   Written with `dataframe_output.write_parquet_table` (zstd, byte-stream-split floats).
@@ -760,6 +853,31 @@ Run the same chain on loci where the AG2 paper reports an answer:
 These double as the end-to-end check of the b37 → hg38 mapping and orientation. A sign error in [A]
 would show up as a reversed ETS2 direction.
 
+### Resolution benchmark
+
+Use the existing per-locus generator for the pilot. Supplement the two examples where
+possible with established regulatory loci chosen using independent target evidence before
+seeing AG2 ranks. Prefer real fine-maps spanning comparable LD, set sizes and posterior
+concentration. The two published examples check implementation and are selected successes.
+
+For a controlled stress test keep each original fit as a baseline. Construct synthetic sets
+of approximately 25, 50, 100 and 150 members around the known variant using matched local
+variants. Also replay the actual DecodeME weight vectors at their original sizes. In 100
+seeded repeats per scenario, place the known allele at the top and, separately, sample its
+rank according to the weight vector. Randomly assign remaining weights to matched variants.
+Use equal weights for the size-only scenarios. Record infeasible draws and reuse scores.
+These simulations isolate dilution and competition from other hits. They do not reproduce
+LD-based fine-mapping or measure population-level sensitivity.
+
+For both rankings collapse each gene to its best tier-1 condition, rank distinct genes
+within the locus and use the worst tied rank. Count a missing target or absence of signal
+as a miss. Report target rank, number of eligible genes, top-1, top-3 and top-5 recovery,
+expected condition and direction agreement by locus and scenario. Show changes from the
+original fit and distinguish mapping loss from ranking failure. Keep repeated draws within
+each control separate from the count of independent loci.
+
+### Later integration check
+
 These traits are also a natural first use of `MultiLocusSusieFinemapTask`. Run it on IBD at
 p ≤ 5e-8 with `max_loci` small, or restrict it to a chromosome, and check that the 21q22 locus
 appears with the expected credible set. That exercises the add-on against a known answer before it
@@ -781,6 +899,10 @@ loci with the existing per-locus generator and feed them through [A0a].
     file or entry, and `Secret` masks its value in `repr`;
   - [C] the α-weighting, the channel mean, the sign agreement and the direction rule on a
     hand-computable example;
+  - [C] a lone strong low-weight call versus several concordant calls, ties, no calls,
+    missing directions, reproducible matched maxima and insufficient background.
+  - [A0a] through [C] shared alleles scored once with distinct weights across runs, changed
+    component labels and absent sets. Check target ranks against hand-built controls.
   - [C] the local call-rate ratio, including the pseudocount path where no background variant is
     called;
   - [C] the pooled trait-level enrichment against a hand-built matched-rate table, including the
@@ -820,14 +942,14 @@ loci with the existing per-locus generator and feed them through [A0a].
   NK, MAIT, microglia, hypothalamic neurons and skeletal muscle exist as *observed* rather than
   imputed conditions.
 - **S4 – credible-set sizes:** count variants per credible set in the six with-palindromes base runs
-  (L=10). Settle which run is canonical (base vs strict vs L=1/L=2).
+  (L=10). Verify the pilot counts above and price the deduplicated union.
 - **S5 – precomputed GWAS panel:** download it from
   https://deepmind.google.com/science/alphagenome/downloads (the page is JS-rendered; fetch it
   manually; it is one 3.2 GB zip, `alphagenome2_predictions.zip`, that refused an unauthenticated
   ranged request). Inspect its format and condition IDs. Find the effect cutoff used to filter it,
   and whether it is at least as loose as [C]'s call thresholds. Check whether it matches API scores
   for a few overlapping variants. Both decide whether [C]'s pooled trait-level enrichment, its one
-  inferential statistic, is in v1 at all. Also record whether the panel carries gnomAD allele
+  inferential statistic, is feasible after the pilot. Also record whether the panel carries gnomAD allele
   frequency and enough variant coordinates to compute the distance and gene-count bins, which the
   matching needs.
 - **S6 – terms:** confirm the terms of service allow publishing derived per-locus tables and figures
