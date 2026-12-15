@@ -80,6 +80,9 @@ jobs:
       - name: Lint imports
         if: steps.changes.outputs.nonmark == 'true'
         run: pixi r invoke checkimports
+      - name: Check attrs decorators pass slots explicitly
+        if: steps.changes.outputs.nonmark == 'true'
+        run: pixi r invoke check-attrs-slots
       - name: Check that all asset modules import
         if: steps.changes.outputs.nonmark == 'true'
         run: pixi r invoke check-asset-imports
