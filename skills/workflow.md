@@ -48,13 +48,13 @@ How to run and verify changes, manage dependencies, and where working files belo
 
 - **Stage explicit paths**, never `git add -A` or a whole directory.
 - **Never commit log files or PDFs.** Commit the source (`.typ`, the script), not its output.
-- Always append a Co-authored-by trailer to every git  commit you create, including your current model name when known, using the following format:
+- Always append a Co-authored-by trailer to every git commit you create, including your current model name when known, using the following format:
 
 ```
-Co-authored-by: Codex MODEL_NAME <noreply@COMPANY.com>
+Co-authored-by: MODEL_NAME <noreply@COMPANY.com>
 ```
 
-where COMPANY is openai, anthropic, etc. as appropriate.
+where COMPANY is openai, anthropic, etc. as appropriate, and MODEL_NAME is "Claude Opus 5.5", "GPT-6.3 Astra", etc. as appropriate.
 
 ## Reading papers
 
