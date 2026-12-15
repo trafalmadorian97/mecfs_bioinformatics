@@ -51,7 +51,7 @@ How to run and verify changes, manage dependencies, and where working files belo
 - Always append a Co-authored-by trailer to every git  commit you create, including your current model name when known, using the following format:
 
 ```
-Co-authored-by:  MODEL_NAME <noreply@COMPANY.com>
+Co-authored-by: MODEL_NAME <noreply@COMPANY.com>
 ```
 
 where COMPANY is openai, anthropic, etc. as appropriate, and MODEL_NAME is "Claude Opus 5.5", "GPT-6.3 Astra", etc. as appropriate.
