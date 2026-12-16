@@ -93,7 +93,7 @@ within each reported set before mapping. These are planning figures, before any 
 | DecodeME b37 sumstats used for fine-mapping | `DECODE_ME_GWAS_1_37_ANNOVAR_DBSNP150_RSID_ASSIGNED.join_task` |
 | Genome build and reference orientation of a GWAS table | `genome_build` and `HarmonizationInfo` on the GWAS metas (`build_system/meta/`) |
 | Polars liftover | `liftover_variants` and the `hg19ToHg38` `ChainSegmentsTask` |
-| hg38 FASTA | `UCSC_HG38_INDEXED_FASTA` |
+| hg38 genome-reference harmonization | `UCSC_HG38_INDEXED_FASTA`, an hg38 reference panel and the helpers in `genome_reference_harmonization_task.py` |
 | Credential conventions | `gh_token_config.yaml` (gitignored YAML read by `tasks.py`); the AWS shared-credentials profile named in `S3Endpoint`; `synapseclient.login()` reading the Synapse config file. New API keys go through a `WF` credential store ([B]) |
 | Injectable Task attributes with a production default | `index_fetcher: IndexFetcher = UrlIndexFetcher()` (`build_system/task/protein_coloc/csf_window_reader.py`) |
 | Gene identifiers (Ensembl ↔ HGNC ↔ UniProt) | `mecfs_bio/assets/reference_data/hgnc/hgnc_complete_set.py`, `ensembl_biomart/gene_thesaurus.py` |
@@ -116,7 +116,7 @@ summary statistics.
             └──────────────► fine-map variant table ◄────────┘
                      (fine-mapping build from meta, keyed by locus_id; the contract below)
                                          │
-[A] FineMapVariantsToHg38Task ─────────── liftover chain (if build ≠ hg38), hg38 FASTA
+[A] FineMapVariantsToHg38Task ─────────── optional chain, hg38 FASTA and reference panel
    │ hg38 variant table: locus_id, variant_id, chrom, pos38, ref, alt, cs, alpha, PIP,
    │                     beta_alt, sign_trusted, role (cs | background), locus_tier
    ▼
@@ -194,37 +194,46 @@ Produces the hg38, REF/ALT-oriented variant set to score.
 
   A locus with no qualifying credible set passes through with zero rows and a status entry, not an
   error.
-- **Mapping to hg38: one path for every trait.** [A] uses only the fine-map table, its meta, the
-  hg38 FASTA and, when needed, a liftover chain. It takes no trait-specific inputs.
-  1. **Positions.** Read the build from the table's meta. If it is not hg38, lift with the polars
-     liftover from `2026-12-09-polars-liftover-design.md` (`liftover_variants` with the
-     `ChainSegmentsTask` for that build pair), called as a function, since the input is a few
-     thousand rows. If it is already hg38, positions pass through unchanged. The chain is chosen by
-     a lookup on the build; nothing else in [A] depends on it.
-  2. **REF and ALT.** Read the hg38 base at each lifted position from the FASTA. Set REF to the
-     allele that matches it and ALT to the other. The liftover has already reverse-complemented the
-     alleles of variants on reverse-strand chain blocks.
-  3. **Effect direction.** `beta_alt = beta` if EA is ALT, else `−beta`. The beta is the same one
-     SuSiE used, so α, PIP and direction all come from one table. EA and ALT usually differ only
-     where the hg38 reference base differs from the fine-mapping build's.
-  4. **Strand trust.** `sign_trusted` is carried through from the contract. A variant with
-     `sign_trusted = false` keeps its magnitude scores but gets a null `beta_alt` and no
-     direction-of-effect call. This follows the repo rule that columns mean what they say: a null,
-     never a guessed sign.
+- **Liftover and genome-reference harmonization.** [A] depends on the fine-map table,
+  the hg38 indexed FASTA, an hg38 reference panel and a chain when the source build differs.
+  Validate the FASTA and panel builds with `resolve_harmonized_build` and require hg38.
+  Select the panel frequency column with `resolve_panel_af_col` for the configured ancestry.
+  Include the panel, ancestry and harmonization options in the Task configuration and cache identity.
 
-  Fail-fast assertions, for every credible-set variant:
-  - when lifted, it gets status `mapped`;
-  - exactly one of its alleles matches the hg38 FASTA base.
+  1. **Prepare unique variants.** Within each source GWAS, collapse repeated source
+     (CHR, POS, EA, NEA) keys across sets and runs after checking that beta and EAF agree.
+     Keep a stable source ID with an unchanged flip rule. Store memberships, posterior weights,
+     role and input sign trust separately for the join back. Use standard GWAS column names
+     for the alleles, beta and EAF so the harmonizer applies its usual flip rules.
+  2. **Lift coordinates and alleles.** For other builds call `liftover_variants` from
+     `liftover/liftover_variants.py` with the appropriate `ChainSegmentsTask` output and
+     `keep_failed=True` in `LiftoverOptions`. It handles reverse-strand chain blocks.
+     Pass only mapped rows to harmonization. Native hg38 rows skip this step alone.
+  3. **Harmonize against hg38.** Follow the standard `GenomeReferenceHarmonizationTask`
+     flow in `genome_reference_harmonization/genome_reference_harmonization_task.py`.
+     Use `resolve_column_rules`, `count_trust_evidence_genome_wide` and `decide_trust` on
+     the unique input for each GWAS. Pass the resulting trust decision, FASTA, rules and
+     options in `ChromosomeContext` to `resolve_chromosome_rows` with the hg38 `PanelTable`.
+     Let the usual strand inference and panel rules handle palindromes and ambiguous indels,
+     even for previously harmonized inputs. A small subset may have too little evidence for
+     trust. Keep the standard thresholds and record the decision and counts.
+  4. **Validate and restore memberships.** Inspect `DROP_REASON_COL` and apply the Task's
+     collision check to retained, oriented keys before joining back by source ID. Check that
+     the full oriented NEA matches the hg38 FASTA using `reference_matches`. An anchored
+     indel can match the reference over both allele lengths. Use the harmonizer's resolution
+     in that case. Set `ref = NEA`, `alt = EA` and take `beta_alt` directly from the harmonized
+     beta. The harmonizer has already flipped beta and EAF on allele swaps. Preserve alpha
+     and PIP unchanged. Require trusted direction at both stages. If either stage leaves
+     strand unresolved for a retained row, keep magnitude scores and set `sign_trusted=false`
+     and `beta_alt=null`.
+  5. **Record the output contract.** Set `genome_build` to hg38 and populate `HarmonizationInfo`
+     with the hg38 build and the emitted `ref` and `pos38` column names.
 
-  A credible-set variant with status `cross_chrom`, `span_broken` or `reverse_strand_indel` is a
-  real edge case. Report it by name in the error rather than silently dropping it; if one occurs in
-  practice, decide then whether to allow it explicitly. Background variants that fail to lift or
-  match may be dropped, but log the count per status.
-
-  The FASTA check is what guards against a wrong position. The liftover itself was validated on the
-  full DecodeME table (0 position mismatches against UCSC and gwaslab, alleles checked against both
-  FASTAs; see the liftover design's Validation results). The positive controls then test the whole
-  chain, including orientation, end to end.
+  Report failures by source ID, stage and reason, including failed lifts, harmonizer drops,
+  destination collisions and FASTA mismatches. Fail if any affected variant belongs to a
+  qualifying credible set in any run. Drop background-only failures with counts per reason.
+  Return a status entry for an empty locus. The positive controls exercise the complete
+  chain, including orientation and direction.
 
   Rejected alternatives:
   - *Joining against a native hg38 copy of the summary statistics* (the earlier sketch). It gave an
@@ -889,10 +898,11 @@ loci with the existing per-locus generator and feed them through [A0a].
 - Task-level unit tests with the fake scorer:
   - [A0a] concatenates two tiny synthetic SuSiE output directories into the contract, including a
     variant in no credible set and a variant in two sets;
-  - [A] lifts a small synthetic b37 table onto a synthetic hg38 FASTA, including a variant whose
-    EA is the hg38 REF (so `beta_alt` flips), a variant with `sign_trusted = false` (null
-    `beta_alt`), an input already in hg38 (positions pass through), and a locus with no
-    qualifying credible set that passes through as a status row;
+  - [A] use a synthetic chain, hg38 FASTA and panel. Exercise native hg38 and lifted
+    inputs, a reverse block, an EA/NEA swap (beta negated once, EAF complemented), a
+    panel-resolved ambiguous indel, and a retained unresolved palindrome (null beta_alt).
+    Verify hg38 metadata, unchanged alpha and PIP, restored repeated memberships, collisions
+    after orientation, failure handling by role and an empty locus status row.
   - [B] checkpoint/resume (a fake that fails mid-run, then completes), with a test `WF` whose
     `InMemoryCredentialStore` holds a dummy key, so the credential plumbing runs too;
   - `YamlFileCredentialStore`: reads an entry from a temporary file, fails clearly on a missing
@@ -961,7 +971,9 @@ loci with the existing per-locus generator and feed them through [A0a].
 - **S8 – strand trust in the input:** check how `GenomeReferenceHarmonizationTask` marks
   palindromic SNVs it kept but could not resolve (`keep_unresolved_palindromes`), and whether that
   mark survives to SuSiE's filtered GWAS table. If it does not, add a column so the [A0] producers
-  can set `sign_trusted` without guessing.
+  can set `sign_trusted` without guessing. Check the same for [A]'s hg38 pass and expose
+  per-row resolution in the shared harmonizer if needed. The overall trust decision alone
+  cannot identify which individual rows the panel resolved.
 
 ## Open questions
 
