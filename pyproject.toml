@@ -97,7 +97,7 @@ shellcheck = ">=0.11.0,<0.12"
 boto3 = ">=1.44.9,<2"
 rapidgzip = "==0.16.2"
 indexed_gzip = "==1.10.3"
-zstandard = "==0.25.0"
+zstandard = "==0.26.0"
 
 [tool.pixi.feature.analysis.pypi-dependencies]
 attrs = ">=25.3.0"

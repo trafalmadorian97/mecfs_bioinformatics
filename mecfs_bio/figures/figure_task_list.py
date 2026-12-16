@@ -15,6 +15,12 @@ from mecfs_bio.assets.diagrams.liability_threshold_ascertained_sample import (
 from mecfs_bio.assets.diagrams.liability_threshold_model import (
     LIABILITY_THRESHOLD_MODEL_DIAGRAM,
 )
+from mecfs_bio.assets.diagrams.liftover_chain_blocks import (
+    LIFTOVER_CHAIN_BLOCKS_DIAGRAM,
+)
+from mecfs_bio.assets.diagrams.liftover_orientation_error import (
+    LIFTOVER_ORIENTATION_ERROR_DIAGRAM,
+)
 from mecfs_bio.assets.gwas.alzheimers.bellenguez_et_al.analysis.bellenguez_alzhiemers_ppp_coloc import (
     BELLENGUEZ_PPP_COLOC_FULL,
 )
@@ -639,6 +645,8 @@ ALL_FIGURE_TASKS: list[Task] = [
     LIABILITY_THRESHOLD_ASCERTAINED_SAMPLE_DIAGRAM,
     COLOC_CONFIGURATION_GRID_DIAGRAM,
     BF_VS_PVALUE_DIAGRAM,
+    LIFTOVER_CHAIN_BLOCKS_DIAGRAM,
+    LIFTOVER_ORIENTATION_ERROR_DIAGRAM,
 ]
 # CAHOY_CNS_REF = "cahoy_cns"
 # GTEX_BRAIN_REF = "gtex_brain"
