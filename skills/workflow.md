@@ -48,6 +48,13 @@ How to run and verify changes, manage dependencies, and where working files belo
 
 - **Stage explicit paths**, never `git add -A` or a whole directory.
 - **Never commit log files or PDFs.** Commit the source (`.typ`, the script), not its output.
+- Always append a Co-authored-by trailer to every git commit you create, including your current model name when known, using the following format:
+
+```
+Co-authored-by: MODEL_NAME <noreply@COMPANY.com>
+```
+
+where COMPANY is openai, anthropic, etc. as appropriate, and MODEL_NAME is "Claude Opus 5.5", "GPT-6.3 Astra", etc. as appropriate.
 
 ## Reading papers
 
@@ -57,3 +64,4 @@ How to run and verify changes, manage dependencies, and where working files belo
   inference.
 - The default environment has no PDF tools; use `pdf-env`:
   `pixi r -e pdf-env pdftotext "<pdf>" -`, or PyMuPDF (`import fitz`) for more faithful text.
+- Save research paper pdf files, text transcriptions of papers, and paper supplementary material in the gitignored directory `papers/`. When looking for a paper, check there first before searching the web.
