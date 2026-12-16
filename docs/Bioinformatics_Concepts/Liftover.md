@@ -30,7 +30,7 @@ static_img_embed(src="docs/_figs/liftover_chain_blocks.svg", width="100%")
 
 ### Flipped segments
 
-Historically, reference genome assemblies have been constructed by stitching together a large number of short DNA reads.  DNA is double-stranded, so such short reads can originate either from forward strand or from the complementary reverse strand.  Since the reads have no inherent strand labels, a read's strand must be inferred from its overlap with neighboring strands.  If overlap is low or non-existent, the wrong strand can be inferred, so that in the relevant region the genome reference assembly contains the reverse complement of the true sequence.  This is known to have occurred numerous times in the construction of the hg19 assembly.
+Historically, reference genome assemblies have been constructed by stitching together a large number of short DNA reads.  DNA is double-stranded, so such short reads can originate either from forward strand or from the complementary reverse strand.  Since the reads have no inherent strand labels, a read's strand must be inferred from its overlap with neighboring strands.  If overlap is low or non-existent, the wrong strand can be inferred, so that in the relevant region the genome reference assembly contains the reverse complement of the true sequence.  Such orientation errors are known to have occurred numerous times in the construction of the hg19 assembly, and to have been corrected in hg 38.  The diagram below illustrates
 
 
 ## Limitations of liftover
