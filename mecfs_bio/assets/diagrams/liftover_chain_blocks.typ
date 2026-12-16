@@ -44,16 +44,16 @@
   content((3 * u, ys + h + 0.25), small[block 1])
   content((9 * u, ys + h + 0.25), small[block 2])
   // Variants.
-  let mark-var(x0, x1, label, y-label) = {
+  let mark-var(x0, x1, label, label-x) = {
     rect((x0 * u, ys - 0.05), (x1 * u, ys + h + 0.05), fill: pal.var, stroke: 0.6pt)
-    content(((x0 + x1) / 2 * u, y-label), small(label))
+    content((label-x * u, ys - 0.45), small(label))
   }
-  mark-var(2.4, 2.8, [mapped], ys - 0.45)
+  mark-var(3.1, 3.5, [mapped], 2.2)
   line(
-    (2.6 * u, ys - 0.05),
-    (2.6 * u, yd + h + 0.05),
+    (3.3 * u, ys - 0.05),
+    (3.3 * u, yd + h + 0.05),
     mark: (end: ">"),
     stroke: 0.6pt + red.darken(30%),
   )
-  mark-var(5.7, 6.1, [unmapped], ys - 0.45)
+  mark-var(5.7, 6.1, [unmapped], 5.9)
 })
