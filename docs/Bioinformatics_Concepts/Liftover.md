@@ -3,7 +3,7 @@
 In GWAS summary statistics files, genetic positions are expressed with respect to a genome reference assembly (also called a genome build).  There are three commonly used genome reference assemblies:
 
 - The hg19 or GRCh37 assembly,
-- The hg38 or GRCh38 assembly,
+- The hg38 or GRCh38 assembly[@schneider2017evaluation],
 - The Telomere-to-Telomere (T2T) assembly.
 
 Sometimes, we need to convert summary statistics from one assembly to another.  This can be because a post-GWAS tool only accepts summary statics that use a specific assembly, or because we wish to jointly analyze two sets of summary statistics that use different assemblies.  
@@ -37,12 +37,14 @@ Historically, reference genome assemblies have been constructed by stitching tog
 static_img_embed(src="docs/_figs/liftover_orientation_error.svg", width="100%")
 }}
 
-When such a correction of an orientation error has occurred between genome builds, the UCSC chain file must record  it in the relevant genomic intervals.  Then, when mapping variants in these genomic intervals, liftover algorithm must taken it into account, appropriately adjusting the relevant variants.
+When such a correction of an orientation error has occurred , the UCSC chain file must record  it in the relevant genomic intervals.  Then, when mapping variants in these genomic intervals, liftover algorithm must take it into account, appropriately complementing and adjusting the relevant variants.
 
 
 
 ## Limitations of liftover
 
+
+When a liftover algorithm converts a set of GWAS summary statistics from reference assembly A to reference assembly B, the resulting summary statistics will not be identical to what would have been produced if they had originally been generated with reference assembly B.  One reason for this is that certain raw DNA reads produced by the underlying sequencing instrument may map unambiguously against reference assembly A but ambiguously against reference assembly B or vice versa.  Thus, the reads may be kept when a GWAS in called with one assembly but discarded when the reads are called with the other assembly. Schneider et al.[@schneider2017evaluation] illustrate this phenomenon via paralogous sequences that were corrected in the move from hg19 to hg38.  This kind issue means that summary statistics produced via liftover against an assembly will always be an imperfect approximation of what would have been produced if the GWAS were called against that assembly originally.
 
 
 
