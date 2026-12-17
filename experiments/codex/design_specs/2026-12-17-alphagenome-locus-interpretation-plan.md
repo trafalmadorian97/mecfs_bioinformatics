@@ -49,6 +49,8 @@ Create package initializers with the first module. All Task factories below retu
 
 ## Task 1 — Provide lazy credentials without changing unrelated runs
 
+**New build-system Tasks** — None. This section adds credential support to the workflow and runner.
+
 **Files** — Create `mecfs_bio/constants/credential_names.py`, `B/wf/credentials.py` and `test_mecfs_bio/unit/build_system/wf/test_credentials.py`. Modify `B/wf/base_wf.py`, `B/runner/simple_runner.py`, `mecfs_bio/analysis/runner/default_runner.py` and `.gitignore`.
 
 - [ ] Test the public workflow with a temporary YAML file, an absent file, an absent entry, an unconfigured store and an in-memory key. Exercise the runner override with a tiny credential-consuming Task.
@@ -67,6 +69,8 @@ with pytest.raises(FileNotFoundError):
 
 ## Task 2 — Establish source strand evidence and the fine-map contract [A0a]
 
+**New build-system Tasks** — `SusieRunsToFineMapTableTask`
+
 **Files** — Create `A/weight_vectors.py`, `mecfs_bio/constants/alphagenome_constants.py`, `A/fine_map_table.py`, `D/alphagenome_runs.py`, `X/audit_runs.py`, `T/test_fine_map_table.py`. Extend `B/meta/processed_gwas_data_directory_meta.py` with optional build and harmonization fields, validating agreement as in `FilteredGWASDataMeta`. Use this directory meta for [A0] and [A].
 
 - [ ] Test two synthetic SuSiE directories including overlapping L2/L3, shuffled PIP index, a nonmember and a no-set directory. Reject duplicate keys within a set, incompatible source metadata, invalid probabilities and inconsistent beta/EAF.
@@ -82,10 +86,13 @@ assert empty_status == "no_credible_set"
 - [ ] Where unresolved rows can survive, expose an opt-in resolution flag in `B/task/genome_reference_harmonization/{resolve_chromosome,genome_reference_harmonization_task}.py`. Capture the palindrome decision before projection removes it. Test trusted, panel-resolved and kept-unresolved rows. Preserve the flag through filtering or join a versioned evidence asset on the exact source allele key. Rebuild affected assets explicitly. Fail on missing evidence. Keep existing default schemas stable.
 - [ ] Implement `read_susie_run(directory: Path, *, locus_id: str, run_id: str, locus_tier: LocusTier) -> pl.DataFrame` and `SusieRunsToFineMapTableTask.create(runs: Mapping[tuple[str, str], SusieRFinemapTask])`. Use filename constants from `B/task/r_tasks/susie_r_finemap_task.py`. Reconstruct the PIP index `ch{chrom}_{pos}_{ea}_{nea}` from filtered GWAS. Take membership from combined CS, cross-check alpha against the indexed matrix, and match minimum absolute purity by component label. A dense alpha matrix does not define membership. Handle `NO_CS_FOUND_FILENAME` before reading purity.
 - [ ] Emit `variants.parquet` with the [A0] columns using `LOCUS_ID_COL`, GWASLab CHR/POS/EA/NEA/rsID, beta, EAF, sign_trusted, locus_tier, run_id, pip, cs, alpha and cs_purity. Left join memberships so each nonmember occurs once with null set fields. Emit `status.parquet` for every requested locus/run. Copy source build and `HarmonizationInfo` from the GWAS dependency, since the SuSiE result directory lacks them.
-- [ ] **S4.** Map the six explicit chromosome/lead labels under `D/fine_mapping/with_palindromes/` to `susie_finemap_task` and chr20's `susie_finemap_strict_task`. For external and internal use `polyfun_explainability/` and `polyfun_approach_2_l2_sldsc_prior/` via `groups_by_label["l10"].susie_polyfun` and chr20 `"l10_strict"`. Encode prior, filter and L in `run_id`. Run `pixi r python experiments/codex/alphagenome/audit_runs.py`. Reconcile the sketch's set sizes, top-one/top-five mass and 456 primary memberships, including empty fits. Implement `WeightVectorsTask.create(table: Task)` in `A/weight_vectors.py` to emit normalized vectors keyed by locus/run/set for Task 9. Both the audit and pilot depend directly on this Task. The audit produces no required external input. Resolve discrepancies before freezing inputs.
+- [ ] Implement the shared free function `extract_weight_vectors(variants: pl.DataFrame) -> pl.DataFrame` in `A/weight_vectors.py`. Read the [A0a] rows before mapping, exclude null `cs` and group by `locus_id`, `run_id` and `cs`. Return one row per group with a `weights` list of alpha values normalized to sum to one and sorted descending. Reject zero total mass. Test that [0.18, 0.72] yields approximately [0.8, 0.2], identical set labels in different runs stay separate and empty runs produce no vectors.
+- [ ] **S4.** Map the six explicit chromosome/lead labels under `D/fine_mapping/with_palindromes/` to `susie_finemap_task` and chr20's `susie_finemap_strict_task`. For external and internal use `polyfun_explainability/` and `polyfun_approach_2_l2_sldsc_prior/` via `groups_by_label["l10"].susie_polyfun` and chr20 `"l10_strict"`. Encode prior, filter and L in `run_id`. Have `X/audit_runs.py` call `extract_weight_vectors` on the fine-map table. Run `pixi r python experiments/codex/alphagenome/audit_runs.py`. Reconcile the sketch's set sizes, top-one/top-five mass and 456 primary memberships, including empty fits. Resolve discrepancies before freezing inputs.
 - [ ] Verify and commit the adapter and audit.
 
 ## Task 3 — Select shared background and orient alleles [A]
+
+**New build-system Tasks** — `FineMapVariantsToHg38Task`
 
 **Files** — Create `A/background.py`, `A/to_hg38.py`, `T/test_to_hg38.py`. Reuse the Task 2 harmonizer changes.
 
@@ -111,6 +118,8 @@ assert first_ids.isdisjoint(member_or_missing_or_pip_at_least_001)
 
 ## Task 4 — Verify the client and freeze the panel [B]
 
+**New build-system Tasks** — `AlphaGenomeConditionsTask`, `AlphaGenomeClientProbeTask`
+
 **Files** — Modify `pyproject.toml`, `pixi.lock` and the AlphaGenome constants. Create `A/client.py`, `A/conditions.py`, `R/conditions.py`, `X/probe_client.py`, `X/protocol.md` and `T/test_conditions.py`.
 
 - [ ] Test a fake catalogue, unsupported and duplicate CURIEs, and a small synthetic client response with two strands, versioned IDs and gene-free ATAC rows.
@@ -125,11 +134,13 @@ assert normalized["raw_score"].to_list() == pytest.approx([0.2, -0.1, 0.4])
 
 - [ ] **S1.** Pin `alphagenome = ">=2.1.0,<3"` under `[tool.pixi.feature.analysis.pypi-dependencies]`. Refresh the lock with `pixi r pixi lock`, inspect protobuf/grpcio changes and run `pixi r python -m pytest --typeguard-packages=mecfs_bio test_mecfs_bio/unit -q`. Resolve compatibility before proceeding.
 - [ ] Implement ABC `VariantEffectScorer.score(variants: pl.DataFrame, conditions: tuple[AlphaGenomeCondition, ...], *, api_key: Secret) -> pl.DataFrame` and stateless default `AlphaGenome2ApiScorer`. Call v2 `score_variant` for one hg38 variant and condition on the 1 Mb reference interval. Explicitly select SC_GENE_EXPRESSION (GeneMaskLFCScorer, DIFF_SUM), SC_GENE_EXPRESSION_ACTIVE (GeneMaskActiveScorer) and SC_ATAC (CenterMaskScorer, 1201 bp, DIFF_LOG2_SUM). Convert `tidy_scores` at the boundary. Retain variant ID, condition, scorer, track, strand, imputation mode, full and stable Ensembl IDs, gene name and raw score. Validate ID normalization and reject ambiguous duplicates.
-- [ ] **S1–S3, S6.** Verify permitted use before live calls and record separate publication/attribution restrictions. Use `pixi r python experiments/codex/alphagenome/probe_client.py` to build a catalogue snapshot Task and a bounded probe Task with one runner call. Check one non-DecodeME example first, then time about 100 calls sequentially and with modest concurrency. Record client version, scorer settings, coordinate conventions, returned columns, expected 14 expression channels, observation/imputation and quota failures. Stop on incompatible semantics. Keep publication disabled if terms are unclear.
+- [ ] **S1–S3, S6.** Verify permitted use before live calls and record separate publication/attribution restrictions. Use `pixi r python experiments/codex/alphagenome/probe_client.py` to build a catalogue snapshot Task and a bounded `AlphaGenomeClientProbeTask` with one runner call. Check one non-DecodeME example first, then time about 100 calls sequentially and with modest concurrency. Record client version, scorer settings, coordinate conventions, returned columns, expected 14 expression channels, observation/imputation and quota failures. Stop on incompatible semantics. Keep publication disabled if terms are unclear.
 - [ ] Define frozen `AlphaGenomeCondition(curie: str, label: str, lineage: ConditionLineage)` with numeric `UBERON:…_CL:…` validation, and `AlphaGenomeConditionsTask` with injected catalogue provider. Validate the immutable tier-1 tuple against its Parquet snapshot. Cover the sketch's roughly 30 conditions, including chondrocytes, monocytes and macrophages. Document availability for NK, MAIT, microglia, hypothalamic neurons and skeletal muscle. For Q3 retain all compatible channels and report imputation unless the probe invalidates this assumption.
 - [ ] Freeze the panel hash, matching bins, budget, batch sizing, thresholds, tie rules, benchmark scenarios, control allele orientations and pass criteria in the assets and protocol before inspecting ranks. Verify and commit.
 
 ## Task 5 — Bound interrupted work with ordinary Task assets [B]
+
+**New build-system Tasks** — `AlphaGenomeRequestsTask`, `AlphaGenome2ScoreVariantsTask`, `CollectAlphaGenomeScoresTask`
 
 **Files** — Create `A/requests.py`, `A/score_variants.py`, `A/collect_scores.py`, `G/alphagenome_asset_generator.py`, `T/test_scoring.py` and `T/test_scoring_restart.py`.
 
@@ -170,6 +181,8 @@ assert not over_budget_requests
 
 ## Task 6 — Compute calls and posterior summaries [C]
 
+**New build-system Tasks** — `AlphaGenomeCredibleSetSummaryTask`
+
 **Files** — Create `A/channels.py`, `A/summary.py`, `T/test_summary.py`.
 
 - [ ] Use weights 0.72 and 0.18, beta signs + and −, active scores 2, and strand-compatible expression channels [0.3, −0.2, 0.05] and [0.1]. Add a second called gene on the first variant. Exercise equality at both thresholds, opposite strands, no expressed channels and missing sign.
@@ -193,6 +206,8 @@ assert set_row["dropped_mass"] == pytest.approx(0.1)
 
 ## Task 7 — Publish both rankings and matched maxima [C]
 
+**New build-system Tasks** — `AlphaGenomeRankingTask`
+
 **Files** — Create `A/rankings.py`, `A/matched_maxima.py`, `T/test_rankings.py`.
 
 - [ ] Construct a low-weight 0.9 peak competing with two 0.2 calls carrying more total mass. Include a tie, a no-call pair, one untrusted peak, a zero-call background draw and a deficient indel stratum.
@@ -214,6 +229,8 @@ assert deficient_percentile is None
 
 ## Task 8 — Compare runs and wire one pilot graph
 
+**New build-system Tasks** — `CompareAlphaGenomeRunsTask`
+
 **Files** — Create `A/compare_runs.py`, `D/alphagenome_pilot.py`, `T/test_compare_runs.py`, `T/test_pipeline.py`. Extend `G/alphagenome_asset_generator.py`.
 
 - [ ] Exercise [A0a] through [C] offline with two priors, changed labels, split/merged memberships, a direction reversal and an empty fit. Test that changing weights changes support while scoring the same allele once per condition.
@@ -233,6 +250,8 @@ assert {"split", "merged", "changed_driver", "direction_reversal"} <= flags
 
 ## Task 9 — Test target recovery at realistic resolution
 
+**New build-system Tasks** — `ResolutionBenchmarkTask`
+
 **Files** — Create `mecfs_bio/assets/gwas/alphagenome_controls.py`, `A/resolution_benchmark.py`, `T/test_resolution_benchmark.py`. Extend `X/protocol.md`.
 
 - [ ] Test ties at the third-place boundary, multiple conditions per gene, missing targets, all-zero evidence, insufficient matched variants and reproducibility. Assert repeated simulations never trigger scoring.
@@ -246,12 +265,14 @@ assert repeated_results.equals(results)
 ```
 
 - [ ] Build Liu 2023 EUR IBD 21q22 and Yengo 2022 EUR height control inputs. Inspect the Liu b37 processed assets and Yengo raw asset plus `analysis/yengo_standard_analysis.py` column mapping. Verify source build, sample size, beta orientation and EAF. Add missing b37 conversion and genome-reference harmonization Tasks before calling `generate_assets_broad_ukbb_fine_map`. Resolve the two known variants to verified allele keys and freeze expected allele, gene ID, condition and direction. Use rsIDs for lookup and QC only. Select additional independently supported controls before ranks if available.
-- [ ] Implement `ResolutionBenchmarkTask.create(mapped: Task, summary: Task, ranking: Task, weights: Task, *, seed: int, repeats: int = 100)` consuming each control’s original mapped members and expanded pool, channel summaries for all scored rows, baseline rankings and the S4 weight asset. Retain the actual fits as baselines. Plan the expanded local pools in [A] before scoring. If unavailable, report infeasible draws.
+- [ ] Implement `ResolutionBenchmarkTask.create(mapped: Task, summary: Task, ranking: Task, decode_me_table: Task, *, seed: int, repeats: int = 100)` consuming each control’s original mapped members and expanded pool, channel summaries for all scored rows, and baseline rankings. Pass the DecodeME `SusieRunsToFineMapTableTask` directly as `decode_me_table`. In `execute()`, call `extract_weight_vectors` on its `variants.parquet` rows. This keeps the benchmark independent of the audit script and DecodeME scoring. Retain the actual fits as baselines. Plan the expanded local pools in [A] before scoring. If unavailable, report infeasible draws.
 - [ ] Run equal-weight sets of 25, 50, 100 and 150 plus actual normalized DecodeME vectors at original sizes. For each scenario place the known allele first and separately sample its rank by weight, randomly assigning remaining weights to matched local variants. Reuse the Task 6–7 kernels and score assets. For equal weights flag the two placements as equivalent.
 - [ ] For each ranking take the best tier-1 condition per distinct gene and use worst tied rank. Write `recovery.parquet` and `draws.parquet` by control, scenario, placement and ranking. Include eligible gene count, rank, top-1/3/5 recovery, condition and direction agreement, changes from baseline and denominators. Separate infeasibility, mapping loss and ranking failure. Never count draws as independent loci or claim LD simulation.
 - [ ] Verify and commit.
 
 ## Task 10 — Execute once and review in order
+
+**New build-system Tasks** — `ControlReviewTask`, `AlphaGenomePilotReportTask`
 
 **Files** — Create `X/run_pilot.py`, `X/pilot_review.md`, `A/pilot_report.py` and `T/test_pilot_report.py`.
 
