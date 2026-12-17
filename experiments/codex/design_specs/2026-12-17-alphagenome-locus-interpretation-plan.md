@@ -102,6 +102,7 @@ assert empty_status == "no_credible_set"
 # test_swaps_once_and_preserves_posterior
 assert swapped["beta_alt"] == pytest.approx(-0.4)
 assert swapped["eaf"] == pytest.approx(0.8)  # input 0.2
+assert swapped["maf"] == pytest.approx(0.2)
 assert (swapped["alpha"], swapped["pip"]) == (0.3, 0.6)
 assert unresolved["beta_alt"] is None and not unresolved["sign_trusted"]
 # test_shared_background_is_reproducible
@@ -109,11 +110,97 @@ assert first_ids == shuffled_ids and len(first_ids) == 50
 assert first_ids.isdisjoint(member_or_missing_or_pip_at_least_001)
 ```
 
-- [ ] Implement `FineMapVariantsToHg38Task.create(table: Task, *, fasta: Task, panel: Task, ancestry: PanelAncestry, chain: Task | None, options: MappingOptions)`. Use a frozen options record for harmonization settings, primary leads, bins, minimum purity (0.5 inclusive) and background size (50). Keep all qualifying members. Require null cs and PIP strictly below 0.01 in **every** compared run for background. Empty loci need only status rows.
-- [ ] Match to the unique member union using source EAF and absolute distance to the fixed primary locus lead. Proposed bin edges are EAF deciles and 10/50/100/250/500 kb. Stratify also by SNV/indel for the enlarged pool. Allocate proportionally with largest remainders, sample without replacement from sorted keys with a stable locus digest seed, record shortfalls and bin counts. Distinguish the base background for ratios from extra benchmark/maximum draws. Freeze these choices before controls.
+- [ ] Implement `FineMapVariantsToHg38Task.create(table: Task, *, fasta: Task, panel: Task, ancestry: PanelAncestry, chain: Task | None, options: MappingOptions)`. Use a frozen options record for harmonization settings, primary leads, bins, minimum purity (0.5 inclusive) and background size (50).
+
+### Select a shared background for each locus
+
+The local call-rate ratio asks how often AlphaGenome calls a particular gene and condition among
+credible-set members compared with nearby variants that SuSiE gives little support. We want the
+comparison to reflect more than differences in allele rarity or where the variants lie in the
+fine-mapping window. Use the same background across priors so changing the prior does not also
+change the comparison group. This measures local specificity. It cannot establish causality.
+
+- [ ] **Identify the variants to match.** Within each locus, take the union of all qualifying
+  credible-set members across the runs being compared. Count each source (CHR, POS, EA, NEA)
+  once, even if it appears in several sets or runs. For example, sets {A, B, C} and {B, C, D}
+  contribute four variants. Give each one equal weight when choosing the background. Keep the
+  original memberships and alpha values for the posterior summaries. If no set qualifies, emit
+  a status row and skip sampling and scoring.
+- [ ] **Identify eligible neighbours.** A variant must be present in every compared run at the
+  locus, with null `cs` and PIP strictly below 0.01 in each. Even membership in a low-purity
+  set disqualifies it. Check eligibility before removing low-purity sets. A missing run record
+  gives no evidence that the variant has low PIP.
+- [ ] **Compute matching variables in the fine-mapping build.** For members and eligible
+  neighbours, derive minor allele frequency as `maf = min(eaf, 1 - eaf)` from the source GWAS
+  effect-allele frequency. EAFs of 0.02 and 0.98 both give MAF 0.02, so swapping the effect
+  allele leaves the match unchanged. Preserve `eaf` separately for genome-reference
+  harmonization. Compute `abs(pos - primary_lead_pos)` in base pairs using the same configured
+  primary locus lead for every run, even if another prior gives a different variant the most
+  posterior weight.
+- [ ] **Group by MAF and distance jointly.** Use the proposed intervals below. Include the
+  lower edge and exclude the upper edge, except that the last MAF bin includes 0.50. Use
+  consistent decimal precision at the boundaries so complementary EAFs such as 0.20 and 0.80
+  land in the same bin. For example, MAF 0.23 and distance 35 kb select the 0.20–0.30 and
+  10–50 kb combination. Distance is a coarse proxy for local context. Variants on opposite
+  sides of the lead can still lie near different genes.
+
+| Matching variable | Proposed bins |
+|---|---|
+| Source MAF | 0–0.10, 0.10–0.20, 0.20–0.30, 0.30–0.40, 0.40–0.50 |
+| Absolute distance from primary lead | 0–10, 10–50, 50–100, 100–250, 250–500, ≥500 kb |
+
+### Allocate and sample the base background
+
+- [ ] **Allocate the 50 places proportionally.** For each joint bin, multiply the requested
+  background size by the fraction of unique members in that bin. Round down, then assign the
+  remaining places one at a time in descending order of fractional remainder. Break ties by
+  ascending MAF bin and then distance bin.
+
+For example, suppose 120 unique members occupy three joint bins. Rounding down allocates 48
+places. The two largest remainders belong to A and C, so each receives one additional place.
+
+| Joint bin | Unique members | Share of 50 | Rounded down | Final allocation |
+|---|---:|---:|---:|---:|
+| A | 69 | 28.75 | 28 | 29 |
+| B | 35 | 14.58 | 14 | 14 |
+| C | 16 | 6.67 | 6 | 7 |
+| **Total** | **120** | **50** | **48** | **50** |
+
+- [ ] **Sample reproducibly.** Sort eligible source keys within each bin. Seed the random
+  generator from a stable digest of `locus_id` and visit bins in a fixed order. Sample without
+  replacement so a variant cannot fill two places. Select the base sample before adding any
+  extra variants so increasing the budget for simulations leaves the base sample unchanged.
+- [ ] **Report shortfalls.** Proposed policy for a sparse bin is to take all available matches
+  and leave the remaining places empty. If A has only 20 eligible neighbours and B and C have
+  enough, the sample has 41 variants. Record member, eligible, requested, sampled and successfully
+  scored counts per bin in `background_counts.parquet`. Report mapping losses separately.
+  Use the actual scored base count in Task 6 and flag the mismatch in composition.
+
+### Enlarge the pool for simulations
+
+- [ ] **Plan extra variants before scoring.** Task 7 asks whether the strongest call in a
+  particular set is unusual for a search of that size. A 50-variant background cannot supply
+  a draw of 147 distinct variants for chr15. Even a pool of 147 would yield only one possible
+  set. For each run and set, count required members per MAF bin, distance bin and variant
+  class (SNV or indel). Match variant class because a broader score distribution can dominate
+  the maximum. Compare those requirements with base availability and plan extra neighbours
+  within the scoring budget. Also account for Task 9's synthetic sets at the control loci.
+- [ ] **Keep the two uses separate.** Mark base variants with `is_base_background` and retain
+  that flag when expanding the pool. Task 6 uses only the base sample for local ratios.
+  Tasks 7 and 9 may draw from the full scored pool at their respective loci. Score each
+  allele once per condition and reuse scores across draws. Sampling without replacement
+  applies within a draw. Variants may recur across draws. If the pool cannot support varied
+  matched sets, report the missing percentile or infeasible scenario and its reason.
+- [ ] **Test and freeze the choices.** Test complementary EAFs, exact bin edges, overlapping
+  memberships, the 29/14/7 allocation, the 41-variant shortfall and stability of the base sample
+  under input shuffling and pool expansion. Record the bins, shortfall policy, seed procedure
+  and extra pool budget in the protocol before running controls.
+
+### Map selected variants to hg38
+
 - [ ] Collapse source keys within each GWAS after agreement checks. Retain an unchanged source ID and separate memberships. Require reference-oriented input metadata. Resolve hg38 FASTA/panel via `resolve_harmonized_build` and `resolve_panel_af_col`. Proposed European panel is gnomAD v4.1 genomes `nfe` (`nfe_nwe` is v2 only). Use `UCSC_HG38_INDEXED_FASTA` and the processed hg19-to-hg38 chain for b37. Native hg38 skips only liftover.
 - [ ] Call `liftover_variants` with `keep_failed=True`. Separate failures and exact destination duplicates before `resolve_chromosome_rows`, which requires unique inputs. Apply `resolve_column_rules`, `count_trust_evidence_genome_wide`, `decide_trust`, `ChromosomeContext` and `PanelTable` to mapped unique rows per GWAS. Keep standard thresholds and log counts. Inspect `DROP_REASON_COL`, reject every oriented collision and check full NEA with `reference_matches`. Let the harmonizer resolve indels and flip statistics.
-- [ ] Join back by source ID. Write `memberships.parquet` with original keys, roles, matching bins, unchanged posterior and hg38 `variant_id=chrom:pos38:ref:alt`, ref=NEA, alt=EA. Use harmonized beta only if both stages trust the sign. Store hg38 metadata naming ref and pos38. Write `status.parquet` and `failures.parquet` by source, stage and reason for background losses. For any qualifying member loss log structured `failed_mapping` diagnostics and raise before scoring. Test both roles, including mixed roles. Failed scratch output cannot serve as a report.
+- [ ] Join back by source ID. Write `memberships.parquet` with original keys, roles, source `maf`, matching bins, `is_base_background`, unchanged posterior and hg38 `variant_id=chrom:pos38:ref:alt`, ref=NEA, alt=EA. Use harmonized beta only if both stages trust the sign. Store hg38 metadata naming ref and pos38. Write `status.parquet` and `failures.parquet` by source, stage and reason for background losses. For any qualifying member loss log structured `failed_mapping` diagnostics and raise before scoring. Test both roles, including mixed roles. Failed scratch output cannot serve as a report.
 - [ ] Verify and commit.
 
 ## Task 4 — Verify the client and freeze the panel [B]
@@ -200,7 +287,7 @@ assert set_row["dropped_mass"] == pytest.approx(0.1)
 
 - [ ] Implement `summarize_channels(scores: pl.DataFrame, *, tau_s: float, tau_a: float) -> pl.DataFrame`. Join paired heads on allele, condition, stable gene, track and strand. Require protein-coding genes and matching gene strand using matched GENCODE annotation or verified client metadata. Keep ATAC separate. Fail on unpaired heads. Use strict active > 1.25 and absolute effect > 0.1. Average **all** expressed scores, zero for observed genes with no expressed channels. Select the largest absolute passing effect, breaking ties by track ID, and compute passing-channel sign agreement.
 - [ ] Implement `AlphaGenomeCredibleSetSummaryTask.create(mapped: Task, scores: Task, *, tau_s: float = 0.1, tau_a: float = 1.25, snv_only: bool = False)` with annotation dependency if needed. Normalize alpha once per retained set, fail on zero total and report excluded mass. Join memberships many-to-one per gene/condition. Sum weighted channel means and call indicators. For any-gene probability take the per-variant maximum indicator first.
-- [ ] Compute direction as the called, signed-mass-weighted average of sign(beta_alt) times sign(selected score). Return null with no signed mass. Report trusted count and mass. Use `P(call) * (B + 1) / (k + 0.5)` for local specificity, retaining k and B. For B=0 report unavailable. Keep missing gene-window coverage distinct from a measured zero. Proposed conservative rule for incomplete member coverage is to report covered mass and partial contributions, withholding full-set ranks for that pair. Test and freeze the rule before controls.
+- [ ] Compute direction as the called, signed-mass-weighted average of sign(beta_alt) times sign(selected score). Return null with no signed mass. Report trusted count and mass. Use `P(call) * (B + 1) / (k + 0.5)` for local specificity, where B counts distinct scored base background variants and k counts those called for this gene and condition. Retain both counts. For B=0 report unavailable. Keep missing gene-window coverage distinct from a measured zero. Proposed conservative rule for incomplete member coverage is to report covered mass and partial contributions, withholding full-set ranks for that pair. Test and freeze the rule before controls.
 - [ ] Write `calls.parquet`, `pairs.parquet`, `sets.parquet` and `status.parquet`. Carry locus ID, tier, run ID and applicable set ID, lineage, pair count, purity, size, top weight, top-five mass, members reaching 50%, dropped mass, coverage and background counts. Compare concentration before and after mapping. Make the 0.05 sensitivity and SNV-only reruns consume the same scores. Test all-indel sets as explicit empty subsets.
 - [ ] Verify and commit.
 
@@ -224,7 +311,7 @@ assert deficient_percentile is None
 ```
 
 - [ ] Implement `AlphaGenomeRankingTask.create(summary: Task, mapped: Task, *, draws: int = 1000, seed: int)`. Sort distributed evidence by descending call probability then absolute expected effect. Independently sort single-variant evidence by maximum absolute passing effect. Keep null peaks when uncalled. Use stable IDs for display ties. Record contributing alleles, weights, largest share of called mass, trusted count and winning allele's raw and normalized alpha, PIP, signed score, direction, channel, imputation mode, agreement and indel flag.
-- [ ] Implement `matched_maxima(members: pl.DataFrame, pool: pl.DataFrame, calls: pl.DataFrame, *, draws: int, seed: int) -> pl.DataFrame`. Reuse scored local background. Sample without replacement within each draw matching size, EAF, distance, variant class and comparable gene coverage. Repeat the same selection for each pair and the overall search across genes and conditions. Use zero only for fully observed no-call draws. Report percentage strictly below the observed peak, seed, pool size, distinct draws and failures. Leave null with reason for no peak, insufficient coverage, infeasible strata or no variation in matched sets. Never substitute filtered panel scores.
+- [ ] Implement `matched_maxima(members: pl.DataFrame, pool: pl.DataFrame, calls: pl.DataFrame, *, draws: int, seed: int) -> pl.DataFrame`. Reuse scored local background. Sample without replacement within each draw matching the individual credible set’s size and joint source MAF, distance and variant-class counts from Task 3. Require comparable gene coverage. Repeat the same selection for each pair and the overall search across genes and conditions. Use zero only for fully observed no-call draws. Report percentage strictly below the observed peak, seed, pool size, distinct draws and failures. Leave null with reason for no peak, insufficient coverage, infeasible strata or no variation in matched sets. Never substitute filtered panel scores.
 - [ ] Write `distributed.parquet`, `peaks.parquet` and `maxima.parquet` with search size and set context. Verify and commit.
 
 ## Task 8 — Compare runs and wire one pilot graph
@@ -266,7 +353,7 @@ assert repeated_results.equals(results)
 
 - [ ] Build Liu 2023 EUR IBD 21q22 and Yengo 2022 EUR height control inputs. Inspect the Liu b37 processed assets and Yengo raw asset plus `analysis/yengo_standard_analysis.py` column mapping. Verify source build, sample size, beta orientation and EAF. Add missing b37 conversion and genome-reference harmonization Tasks before calling `generate_assets_broad_ukbb_fine_map`. Resolve the two known variants to verified allele keys and freeze expected allele, gene ID, condition and direction. Use rsIDs for lookup and QC only. Select additional independently supported controls before ranks if available.
 - [ ] Implement `ResolutionBenchmarkTask.create(mapped: Task, summary: Task, ranking: Task, decode_me_table: Task, *, seed: int, repeats: int = 100)` consuming each control’s original mapped members and expanded pool, channel summaries for all scored rows, and baseline rankings. Pass the DecodeME `SusieRunsToFineMapTableTask` directly as `decode_me_table`. In `execute()`, call `extract_weight_vectors` on its `variants.parquet` rows. This keeps the benchmark independent of the audit script and DecodeME scoring. Retain the actual fits as baselines. Plan the expanded local pools in [A] before scoring. If unavailable, report infeasible draws.
-- [ ] Run equal-weight sets of 25, 50, 100 and 150 plus actual normalized DecodeME vectors at original sizes. For each scenario place the known allele first and separately sample its rank by weight, randomly assigning remaining weights to matched local variants. Reuse the Task 6–7 kernels and score assets. For equal weights flag the two placements as equivalent.
+- [ ] Run equal-weight sets of 25, 50, 100 and 150 plus actual normalized DecodeME vectors at original sizes. For each scenario place the known allele first and separately sample its rank by weight, randomly assigning remaining weights to local control variants matched using the source MAF and distance bins from Task 3. Reuse the Task 6–7 kernels and score assets. For equal weights flag the two placements as equivalent.
 - [ ] For each ranking take the best tier-1 condition per distinct gene and use worst tied rank. Write `recovery.parquet` and `draws.parquet` by control, scenario, placement and ranking. Include eligible gene count, rank, top-1/3/5 recovery, condition and direction agreement, changes from baseline and denominators. Separate infeasibility, mapping loss and ranking failure. Never count draws as independent loci or claim LD simulation.
 - [ ] Verify and commit.
 
