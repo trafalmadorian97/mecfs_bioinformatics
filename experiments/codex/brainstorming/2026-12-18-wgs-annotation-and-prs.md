@@ -61,18 +61,67 @@ My preferred design keeps one external-file Task and adds a small preflight in t
 
 An alternative is an explicit import command outside the scheduler that writes an immutable
 snapshot once and registers it as a source asset. That fits a library of many repeated runs
-but needs source-asset support. For a small pilot, a dedicated runner with a private copy of
-all dependencies is simplest. It costs space, especially for reference panels.
+but needs source-asset support.
 
-### How to share large public assets later
+### Reuse the default runner's public assets from the first pilot
 
-[SimpleRunner](../../../mecfs_bio/build_system/runner/simple_runner.py) already takes
-`asset_root`, `info_store` and a tracer. Use separate private values. A path remap alone
-still shares trace state, and a fresh trace store can cause public dependencies to be rebuilt.
-For shared storage, run the public graph first. Add explicit support in the private runner for
-prebuilt, verified, read-only public dependencies. Stop traversal at these assets, expose them
-through normal `fetch`, trace their versions and fail on mismatch. Avoid untracked path reads
-in downstream Tasks. This is proposed runner work.
+Keep one Task graph. For each run, give each Task exactly one runner responsible for
+building it. Only the private outputs and their verifying traces need a separate store.
+
+```text
+Public    GWAS + LD → weights
+          weights + 1000G genotypes → reference scores
+
+Private   weights + personal genotypes → personal score
+          personal score + reference scores → percentile
+```
+
+1. Select the public Tasks directly needed by private Tasks, e.g. fitted weights and
+   reference scores. For this pilot use an explicit list of trusted public Tasks, require
+   their entire ancestry to be public and reject conflicting asset IDs. A missing public
+   input should cause a clear error before private execution.
+2. Call `DEFAULT_RUNNER.run` once on those public targets.
+   [SimpleRunner.run](../../../mecfs_bio/build_system/runner/simple_runner.py) uses its normal
+   cache, checks transitive dependencies and builds whatever is stale or absent.
+   It returns a mapping from asset IDs to assets, including the resolved paths after remapping.
+   Pass only the requested public outputs to the private phase. No copies, symlinks or second GWAS build.
+3. Proposed change to `SimpleRunner.run` and
+   [topological](../../../mecfs_bio/build_system/scheduler/topological_scheduler.py) —
+   accept an optional `provided_assets` mapping. Initialize the scheduler's in-memory
+   `store` from that mapping. Remove supplied nodes from the scheduling graph **before**
+   finding ancestors of the private targets. Otherwise the public producers' ancestors
+   could still be scheduled. Verify that every remaining scheduled Task is private.
+   Preserve the original `task.deps` so normal `fetch` restrictions and trace checks work.
+4. Use the private runner's own `asset_root`, `info_store` and tracer. A private Task
+   fetching weights records their content hash in its own trace. A change in weights
+   invalidates its cached result even if the asset ID stays the same. A public rebuild
+   producing identical bytes needn't invalidate private work. Include release manifests
+   as fetched dependencies when provenance changes matter independently of content.
+
+The proposed interface would look like this, with the handoff inside one command.
+
+```python
+public_targets = [weights, reference_scores]
+store = DEFAULT_RUNNER.run(targets=public_targets)
+private_runner.run(
+    targets=[personal_percentile],
+    provided_assets={task.asset_id: store[task.asset_id] for task in public_targets},
+)
+```
+
+The remaining cost is public cache verification and reading shared inputs for hashing.
+For repeated offline use, prepare a pinned manifest once and verify the selected outputs
+against it instead of walking the whole public graph every time. Keep shared files stable
+during the private run, e.g. by excluding concurrent public rebuilds. Enforce read-only
+access to public files and prebuild any required indexes. A mapping of paths alone can't
+enforce filesystem permissions. A path remap alone also leaves the private rebuilder
+with no public traces and can cause it to overwrite public assets.
+
+Test this with a warm public cache and empty private store. Assert zero public Task
+executions, no public writes during the private phase, no duplicate public files, normal
+cache hits on repeat runs and correct invalidation after changing a shared weight.
+
+### Privacy and implementation details
 
 * Default every descendant of a private input to private. Reject public targets depending on
   private data. Exclude private targets from docs, release archives, shared caches and uploads.
