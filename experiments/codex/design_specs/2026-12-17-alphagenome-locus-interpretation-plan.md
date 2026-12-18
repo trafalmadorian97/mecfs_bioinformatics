@@ -312,6 +312,122 @@ assert not over_budget_requests
 
 **Files** — Create `A/channels.py`, `A/summary.py`, `T/test_summary.py`.
 
+### How to read a credible-set summary
+
+Suppose SuSiE has narrowed an association down to two plausible variants, A and B.
+AlphaGenome predicts that A changes the expression of gene X in monocytes. How much
+support does that give us for a mechanism involving gene X? The answer depends on how
+much of the fine-mapping evidence points to A, whether the predictions agree on the
+direction of the change, and how often nearby variants produce a similar prediction.
+
+`AlphaGenomeCredibleSetSummaryTask` brings together the credible-set memberships and
+allele orientations from Task 3b with the scores from Task 5. Its main output is one row
+per **fine-mapping run, locus, credible set, gene and condition** in `pairs.parquet`.
+Task 7 uses those rows to rank candidate mechanisms. The example below follows one row
+for gene X in monocytes and explains the numbers in the test.
+
+#### What counts as a predicted effect?
+
+AlphaGenome can return several predictions for the same gene in the same cell type.
+Each channel represents a particular measurement context, such as an assay chemistry
+and strand. For each channel on the gene's strand, pair two scores for the same allele,
+condition and Ensembl gene ID.
+
+- `SC_GENE_EXPRESSION_ACTIVE` estimates how strongly the gene is expressed for the
+  more highly expressed allele. We use it to screen out channels where the model
+  predicts little expression.
+- `SC_GENE_EXPRESSION` estimates the change in expression from REF to ALT on a natural
+  log scale. A positive value means ALT raises predicted expression.
+
+A **call** means at least one channel passes both thresholds. Its active score must
+exceed 1.25 and the absolute expression change must exceed 0.10. Both comparisons are
+strict. Assume every channel below has an active score of 2.
+
+| Variant | Expression changes | Mean across expressed channels | Passing changes | Selected change |
+|---|---|---:|---|---:|
+| A | +0.30, −0.20, +0.05 | +0.05 | +0.30, −0.20 | +0.30 |
+| B | +0.10 | +0.10 | None | — |
+
+For A, the largest absolute passing change is +0.30. Only one of the two passing
+channels agrees with its sign, so channel agreement is 0.5. Keep that warning alongside
+the selected channel and its observed or imputed status in `calls.parquet`. For B, the
+change lands exactly on the cutoff, so B receives no call.
+
+Why also keep the mean? Always choosing the largest change would exaggerate the typical
+effect across channels. A's three predictions average to +0.05 because the first two
+partly cancel. B still contributes +0.10 to the continuous calculation even though it
+misses the call threshold. This lets us see effects that a yes-or-no summary would hide.
+
+#### How much support comes from the credible set?
+
+SuSiE assigns each variant a posterior weight, alpha, for the particular signal being
+fine-mapped. We use that signal's weights because the same variant can belong to more
+than one credible set with different weights. In this example A and B account for
+0.90 of the original posterior mass. Record the remaining 0.10 as `dropped_mass`.
+Dividing each alpha by 0.90 gives weights conditional on the causal variant being in
+this set.
+
+| Variant | Original alpha | Within-set weight | Contribution to expected effect | Contribution to call probability |
+|---|---:|---:|---:|---:|
+| A | 0.72 | 0.80 | 0.80 × 0.05 = 0.04 | 0.80 |
+| B | 0.18 | 0.20 | 0.20 × 0.10 = 0.02 | 0 |
+| **Total** | **0.90** | **1.00** | **0.06** | **0.80** |
+
+The **expected effect** averages the channel means over uncertainty about which variant
+is causal. The **call probability** tells us that 80% of the within-set weight falls on
+variants called for gene X in monocytes. It does not give an 80% probability that gene X
+causes disease.
+
+For the condition-wide question in `sets.parquet`, ask whether each variant has a call
+for **any** gene in monocytes. If A is also called for gene Y, it still contributes its
+weight only once. With no calls for B, the any-gene probability remains 0.80.
+
+#### Does higher expression go with higher or lower risk?
+
+For each called variant, compare the selected expression change with that variant's
+GWAS effect for the same ALT allele, `beta_alt`. If both signs agree, higher expression
+goes with higher risk under the hypothesis that this variant is causal. Opposite signs
+suggest lower risk. Using each variant's own GWAS effect accounts for the possibility
+that different ALT alleles tag opposite sides of the same association.
+
+Average these +1 and −1 directions using only the weight of called variants with trusted
+signs. A has positive beta and a positive selected change. It is the only contributor,
+so the direction is +1. Report the contributor count (one) and trusted called weight
+(0.80) alongside it. The +1 tells us nothing about agreement between multiple variants,
+and A's channels still disagree. If A's strand were unresolved, its call and channel
+mean would remain usable, but the set direction would be unknown.
+
+#### How common is this prediction nearby?
+
+Compare the call probability with the fraction of distinct scored **base background**
+variants called for the same gene and condition. Task 3a chose these neighbours to
+match the locus. Including extra variants selected for simulations would change that
+comparison. Suppose none of nine neighbours receives a call. Adding a half call and
+one observation gives a smoothed rate of `(0 + 0.5) / (9 + 1) = 0.05`, so the local
+ratio is `0.80 / 0.05 = 16`. Show the counts next to the ratio. With only nine
+neighbours the estimate is sensitive to a single call. With no scored neighbours,
+leave the ratio unavailable. The ratio describes local specificity and carries no p-value.
+
+#### What could change the interpretation?
+
+- **Coverage.** If the model returned the gene but no channel was expressed enough,
+  the mean is zero by definition. If gene X fell outside B's prediction window, its
+  effect for B is unknown. Under the proposed coverage rule, report 0.80 covered weight
+  and A's partial contribution of 0.04, and withhold the full-set rank. A missing
+  response to a scoring request is a Task 5 error.
+- **Thresholds.** Reuse the scores with the effect cutoff lowered to 0.05. B now passes.
+  Its negative beta and positive expression change give direction −1. Call probability
+  rises to 1.00 and direction falls to `0.80 − 0.20 = 0.60`. The expected effect stays
+  at 0.06 because the expression filter has not changed.
+- **Variant class and concentration.** Repeat with SNVs alone to see whether an indel
+  drives the result. Recompute weights for the retained subset and record an empty
+  subset in `status.parquet` if necessary. Show set size, purity, top weight, top-five
+  weight and the number of members needed to reach half the mass so readers can tell
+  how much the result depends on a few variants. Compare these before and after mapping
+  to catch unintended changes in membership.
+
+### Implementation checklist
+
 - [ ] Use weights 0.72 and 0.18, beta signs + and −, active scores 2, and strand-compatible expression channels [0.3, −0.2, 0.05] and [0.1]. Add a second called gene on the first variant. Exercise equality at both thresholds, opposite strands, no expressed channels and missing sign.
 
 ```python
