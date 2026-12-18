@@ -453,6 +453,120 @@ assert set_row["dropped_mass"] == pytest.approx(0.1)
 
 **Files** — Create `A/rankings.py`, `A/matched_maxima.py`, `T/test_rankings.py`.
 
+### How to read the two rankings and matched maxima
+
+Suppose the two most plausible variants in a credible set both predict a modest change
+in the expression of gene X. A third variant has little fine-mapping support but predicts
+a much larger change in gene Y. Which gene should we investigate first?
+
+`AlphaGenomeRankingTask` gives the reader two ways to answer that question. It uses
+Task 6's `pairs.parquet` to find gene–condition pairs supported by a large share of the
+posterior weight. It also looks back at the individual predictions in `calls.parquet`
+to find large effects that averaging over a credible set can obscure. For each run and
+credible set, compare the same eligible pairs across the complete tier-1 panel. A gene
+can appear more than once if it has a predicted effect in several cell types.
+
+#### Why can the rankings disagree?
+
+Consider a new example with three variants. The column headings give their normalized
+SuSiE weights. Each cell shows the predicted expression change from REF to ALT. To keep
+the arithmetic simple, assume one expressed channel per variant and gene–condition pair,
+with complete coverage. A change must exceed 0.10 in absolute value to count as a call.
+
+| Gene and condition | A (60%) | B (35%) | C (5%) |
+|---|---:|---:|---:|
+| X in monocytes | +0.20 | +0.20 | 0.00 |
+| Y in B cells | 0.00 | 0.00 | −0.90 |
+| Z in monocytes | +0.08 | +0.08 | +0.08 |
+
+**Distributed evidence.** How much posterior weight falls on variants called for each
+pair? For X, both A and B pass, giving a call probability of `0.60 + 0.35 = 0.95`.
+For Y, only C passes, giving 0.05. Rank pairs by decreasing call probability, using
+the larger absolute expected effect to break ties. Keep the signed expected effect
+visible even for Z, where all three predictions fall below the call threshold.
+
+**Single-variant evidence.** What is the largest absolute change predicted by any
+called member? For X the peak is 0.20. For Y it is 0.90, so Y ranks first in this view.
+Multiplying by C's weight would shrink its contribution to the expected effect to
+`0.05 × −0.90 = −0.045`. Keeping a separate peak ranking lets us see that large
+prediction while still showing how little posterior weight C carries.
+
+| Pair | Call probability | Expected effect | Distributed rank | Largest absolute call | Peak rank |
+|---|---:|---:|---:|---:|---:|
+| X in monocytes | 0.95 | +0.190 | 1 | 0.20 | 2 |
+| Y in B cells | 0.05 | −0.045 | 2 | 0.90 | 1 |
+| Z in monocytes | 0.00 | +0.080 | 3 | — | — |
+
+Read `distributed.parquet` alongside the contributing alleles. A alone accounts for
+`0.60 / 0.95`, about 63% of X's called weight. A single variant carrying 95% could
+have produced the same call probability. The contributor count and largest share
+distinguish those cases. Also check how many contributors have trusted directions.
+
+In `peaks.parquet`, keep C's signed score of −0.90. It predicts that ALT lowers Y's
+expression. If C's GWAS sign is untrusted, the peak remains visible and the direction
+relative to disease risk stays unknown. The winning channel, its imputation status,
+agreement across channels and the indel flag help readers judge the prediction.
+For X, A and B tie at 0.20. A stable allele ID determines which one is displayed,
+without giving it extra scientific weight.
+
+#### Why compare maxima from matched sets?
+
+Finding one large prediction gets easier as we examine more variants. For example,
+the chr15 set gives us 147 opportunities to find a large effect for a given gene and
+condition. Comparing its winner with a single randomly chosen neighbour would give
+the credible set a substantial advantage. Task 6's local ratio tells us how often
+neighbours pass a threshold. Here we want to know how large the **strongest** call
+gets when we give the neighbours the same number of opportunities.
+
+1. **Build a comparable set.** Use the full scored background pool from Task 3a,
+   including the extra neighbours reserved for simulations. Match the individual
+   credible set being ranked. For example, if A and B are SNVs in one MAF and distance
+   bin and C is an indel in another, draw two distinct SNVs from the first bin and
+   one indel from the second. Matching the union across priors would change the size
+   and composition of the search.
+2. **Repeat the selection.** For Y in B cells, apply the same expression filter and
+   call threshold to the sampled variants. Use the largest absolute passing channel
+   score for each variant, then take the largest across the three variants. A fully
+   observed draw with no calls contributes zero. A draw where Y falls outside a
+   variant's prediction window has missing coverage. Record the mismatch and exclude
+   it from the comparison.
+3. **Repeat for 1,000 seeded draws.** A variant may recur across draws but can occur
+   only once within a draw. Reuse the scores from Task 5. The simulation makes no new
+   AlphaGenome requests.
+
+#### How unusual is the winner across the whole search?
+
+The example above holds Y and B cells fixed. But we found that pair by looking across
+many genes and conditions. For the overall peak winner, also let **each background
+draw choose its own winning pair** across the same search. A draw might have a peak
+of 0.40 for Y in B cells and 1.10 for X in monocytes. That draw falls below the
+observed 0.90 in the first comparison and exceeds it in the second.
+
+Suppose all 1,000 draws have comparable coverage. The following illustrative counts
+show how to read the percentiles in `maxima.parquet`.
+
+| Maximum taken within each draw | Below 0.90 | Equal to 0.90 | Above 0.90 | Percent strictly below |
+|---|---:|---:|---:|---:|
+| Y in B cells only | 500 | 300 | 200 | 50% |
+| All eligible genes and conditions | 120 | 180 | 700 | 12% |
+
+Only draws **strictly below** the observed peak count toward the percentile. Ties
+stay in the denominator. Here half the draws produce a smaller peak for Y in B cells,
+but only 12% produce a smaller winner across the whole search. A peak at least as
+large as 0.90 is common when we search this many pairs.
+
+Report the search size, seed, pool size, usable and distinct draw counts, and reasons
+for failed matches. If the pool contains no suitable indel for C, or every draw must
+reuse exactly the same three variants, leave the percentile unavailable and explain
+why. Likewise, Z has no observed peak to compare. The raw rankings remain useful
+when a matched comparison is unavailable.
+
+These percentiles describe the sampled neighbourhood. Matching on frequency,
+distance and variant class leaves differences in linkage disequilibrium and regulatory
+context. Neither percentile supplies a p-value or a probability that Y is causal.
+
+### Implementation checklist
+
 - [ ] Construct a low-weight 0.9 peak competing with two 0.2 calls carrying more total mass. Include a tie, a no-call pair, one untrusted peak, a zero-call background draw and a deficient indel stratum.
 
 ```python
