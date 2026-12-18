@@ -73,7 +73,7 @@ for some $\omega_k>0$.
 ## The single causal variant assumption
 
 
-Let $\mathcal{A}$ denote the event that at most one variant is causal for each of the two traits.  We next define the function $\overline{S}$, whose domain is the set of category vectors corresponding to $\mathcal{A}$.  Let $\overline{S}(c):=(S_1,S_2)$, where $S_1$ is the index of the causal variant for trait 1, or 0 if trait $1$ has no causal variant, and $S_2$ is the index of the causal variant for trait $2$, or 0 if trait $2$ has no causal variant. A pair $(S_1,S_2)$ is called a configuration. There are $(Q+1)^2$ configurations.
+Let $\mathcal{A}$ denote the event that at most one variant is causal for each of the two traits.  We next define the function $\overline{S}$, whose domain is the set of category vectors corresponding to $\mathcal{A}$.  Let $\overline{S}(c):=(S_1,S_2)$, where $S_1$ is the index of the causal variant for trait 1, or $0$ if trait $1$ has no causal variant, and $S_2$ is the index of the causal variant for trait $2$, or $0$ if trait $2$ has no causal variant. A pair $(S_1,S_2)$ is called a configuration. There are $(Q+1)^2$ configurations.
  
 Bayes factor colocalization operates conditional on  $\mathcal{A}$, the assumption that at most one variant is causal.  This assumption is unrealistic for some loci, but permits significant simplification.
 
@@ -133,7 +133,7 @@ Let $S^0:=(0,0)$. We have
 $$
 \begin{align}
 &\frac{P(S|\mathcal{A})}{P(S^0|\mathcal{A})}\\
-&=\frac{P(S \cap \mathcal{A}) / P(\mathcal{A})}{P(S^0 \cap \mathcal{A})/ P(\mathcal{A})}\\
+&=\frac{P(S \cap \mathcal{A}) / P(\mathcal{A})}{P(S^0 \cap \mathcal{A})/ P(\mathcal{A})} &\text{def of conditional probability}\\
 &=\frac{P(S)}{P(S^0)}\\
 &=\frac{P(S)}{p_0^Q} & \text{by (\ref{P_def}),}\\
 &=\begin{cases}
@@ -230,7 +230,7 @@ $$
 \end{align}
 $$
 
-### Gaussian integral
+## Gaussian integral
 
 The following Gaussian integral will be useful below
 
