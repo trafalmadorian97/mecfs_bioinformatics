@@ -8,9 +8,14 @@ Because it evaluates commonality between GWAS signals, colocalization is similar
 Colocalization is often paired with [Mendelian Randomization](Mendelian_Randomization.md), another local technique.
 
 
-## SUSIE colocalization
+## Colocalization algorithms
 
-todo
+The following are commonly used colocalization algorithms:
+
+
+- [Bayes factor colocalization](Bayes_Factor_Colocalization.md)
+- SUSIE Bayes factor colocalization
+
 
 
 ## Links
@@ -20,4 +25,3 @@ todo
 
 
 
-[^reverse]: Or the reverse, since odds ratios are symmetric

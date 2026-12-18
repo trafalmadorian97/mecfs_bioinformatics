@@ -1,11 +1,10 @@
+# Bayes Factor Colocalization
 
-## Bayes factor colocalization
-
-Bayes factor colocalization[@giambartolomei2014bayesian] is simple, but requires assumptions.  It forms the basis for more advanced colocalization methods.
-
+Bayes factor colocalization[@giambartolomei2014bayesian] is a [colocalization](Colocalization.md) strategy which is simple, but which requires assumptions.  It forms the basis for more advanced colocalization methods.
 
 
-### Data generating model
+
+## Data generating model
 
 Assume initially that both traits are quantitative.  Assume the following generative model:
 
@@ -40,7 +39,7 @@ We require $\epsilon_1$ and $\epsilon_2$ to be independent.  This requirement is
 
 
 
-### Category vectors
+## Category vectors
 
 Variant $i$ is called causal for trait $k$ if $\beta_{k,i}\ne 0$.  Use $\mathcal{C}=\{0,1,2,12\}$  to express the 4 disjoint possibilities for any given variant:
 
@@ -71,7 +70,7 @@ $$
 for some $\omega_k>0$.
 
 
-### The single causal variant assumption
+## The single causal variant assumption
 
 
 Let $\mathcal{A}$ denote the event that at most one variant is causal for each of the two traits.  We next define the function $\overline{S}$, whose domain is the set of category vectors corresponding to $\mathcal{A}$.  Let $\overline{S}(c):=(S_1,S_2)$, where $S_1$ is the index of the causal variant for trait 1, or 0 if trait $1$ has no causal variant, and $S_2$ is the index of the causal variant for trait $2$, or 0 if trait $2$ has no causal variant. A pair $(S_1,S_2)$ is called a configuration. There are $(Q+1)^2$ configurations.
@@ -79,7 +78,7 @@ Let $\mathcal{A}$ denote the event that at most one variant is causal for each o
 Bayes factor colocalization operates conditional on  $\mathcal{A}$, the assumption that at most one variant is causal.  This assumption is unrealistic for some loci, but permits significant simplification.
 
 
-### Hypotheses
+## Hypotheses
 
 
 We define 5 hypothesis, which partition the configurations:
@@ -98,7 +97,7 @@ The illustration below shows how the hypotheses partition the configurations.
 static_img_embed("docs/_figs/coloc_configuration_grid.svg", width="100%")
 }}
 
-### Configuration odds
+## Configuration odds
 
 Define the following probability ratios:
 
@@ -148,7 +147,7 @@ $$
 $$
 
 
-### Prior on the hypotheses
+## Prior on the hypotheses
 
 We compute the probability of each of the hypotheses.  We begin with unconditional probability, then move to probability conditional on $\mathcal{A}$.
 
@@ -207,7 +206,7 @@ where we have defined $Z:=1+Q\rho_1 +Q\rho_2 +Q(Q-1)\rho_{1}\rho_2 + Q\rho_{1,2}
 
 
 
-### Marginal GWAS regression coefficients
+## Marginal GWAS regression coefficients
 
 By the principles of ordinary linear regression, the marginal GWAS regression coefficient $\hat\beta_{i}$ and its standard error $V_{i}$ are given by
 
@@ -245,7 +244,7 @@ $$
 It can be proved by standard integration techniques.
 
 
-### Bayes Factor
+## Bayes Factor
 
 As the name suggests, a central quantity in the study of Bayes factor colocalization is the Bayes factor.  Suppressing the study index $k$ for now, the Bayes factor for variant $i$ is defined as
 
@@ -359,7 +358,7 @@ as desired
 **end of proof**
 
 
-### Interpreting the Bayes Factor
+## Interpreting the Bayes Factor
 
 The plot below shows the relationship between the p value of a GWAS variant and the Bayes factor given by $(\ref{bf_formula})$ for a few different values of $\hat\beta$.
 
@@ -374,7 +373,7 @@ Notable points from the plot:
 - However,  $\log\mathrm{BF}$ is not monotonic in $-\log p$.  Initially, $BF$ actually declines as $p$ shrinks.  This effect can be understood as follows: when the data provides evidence against the alternative hypothesis, the alternative hypothesis is more likely at a small sample size (when the data may be unreliable) than at a moderate sample size.
 - $\mathrm{BF}$ is not monotonic in $\hat\beta$.  This can be understood as an effect of the prior.  Very large values of $\hat\beta$ are downweighted by the prior.
 
-### Posterior main result
+## Posterior main result
 
 Next, we are interested in how observing the data affects the probability of the hypotheses. 
 
@@ -412,7 +411,7 @@ w_4&:= \rho_{1,2}L_{1,2}
 $$
 
 
-### Proof of main result
+## Proof of main result
 
 First, let $E$ denote any event whose intersection with $\mathcal{A}$ has nonzero probability. We have:
 
@@ -620,7 +619,7 @@ as desired
 
 
 
-### Key Quantities
+## Key Quantities
 
 The following key quantities are helpful in obtaining an intuitive understanding of Bayes factor colocalization.
 
@@ -715,7 +714,7 @@ Thus $\kappa$ can be understood as the enrichment in the odds of a variant being
 
 
 
-### Result on posterior probability as a function of key quantities
+## Result on posterior probability as a function of key quantities
 
 
 Next we will express the posterior probability of the hypotheses as a function of the key quantities defined in $(\ref{quantity_pi}),(\ref{quantity_a}),(\ref{quantity_C}), and (\ref{quantity_kappa})$.  
@@ -746,7 +745,7 @@ $$
 
 
 
-### Proof of result
+## Proof of result
 
 We first compute the sume of the $w_k$.
 
@@ -782,3 +781,5 @@ $$
 
 
 to be continued.
+
+[^reverse]: Or the reverse, since odds ratios are symmetric
