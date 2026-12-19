@@ -46,14 +46,14 @@
   // Variants.
   let mark-var(x0, x1, label, label-x) = {
     rect((x0 * u, ys - 0.05), (x1 * u, ys + h + 0.05), fill: pal.var, stroke: 0.6pt)
-    content((label-x * u, ys - 0.45), small(label))
+    content((label-x * u, ys - 0.38), align(center, text(size: 5.25pt, label)))
   }
-  mark-var(3.1, 3.5, [mapped], 2.2)
+  mark-var(3.1, 3.5, [mapped \ variant], 2.15)
   line(
     (3.3 * u, ys - 0.05),
     (3.3 * u, yd + h + 0.05),
     mark: (end: ">"),
     stroke: 0.6pt + red.darken(30%),
   )
-  mark-var(5.7, 6.1, [unmapped], 5.9)
+  mark-var(5.7, 6.1, [unmapped \ variant], 5.85)
 })
