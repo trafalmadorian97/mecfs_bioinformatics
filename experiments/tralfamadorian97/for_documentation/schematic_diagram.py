@@ -10,7 +10,8 @@ def go():
         LIFTOVER_CHAIN_BLOCKS_DIAGRAM
     #     BF_VS_PVALUE_DIAGRAM
     ])
-    
+
+    push_figures()
 
 if __name__ == '__main__':
     go()
