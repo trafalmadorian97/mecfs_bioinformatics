@@ -380,7 +380,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/python_abi-3.13-9_cp313.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-abind-1.4_8-r45hacb3a79_2.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-bh-1.93.0_1-r45hacb3a79_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/noarch/r-biocmanager-1.30.27-r45hacb3a79_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/r-biocmanager-1.30.28-r45hacb3a79_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-blob-1.3.0-r45hacb3a79_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-bslib-0.12.0-r45hacb3a79_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/r-codetools-0.2_20-r45hacb3a79_3.conda
@@ -737,7 +737,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libiconv-1.18-h0cb94f2_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libjpeg-turbo-3.2.2-hebe6cf0_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libllvm23-23.1.7-h1f54d52_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/libllvmspirv23-23.1.2-h7ef34fa_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/libllvmspirv23-23.1.4-h7ef34fa_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/liblzma-5.8.5-h7cc23a3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libmpdec-4.0.0-hb03c661_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libnghttp2-1.71.0-hc5e5977_1.conda
@@ -3353,23 +3353,23 @@ packages:
     - libllvm23 >=23.1.7,<23.2.0a0
   size: 45089326
   timestamp: 1796195780288
-- conda: https://conda.anaconda.org/conda-forge/linux-64/libllvmspirv23-23.1.2-h7ef34fa_0.conda
-  sha256: 6a49c3dd3b4b13705babcd51a8a7eb60d060a893a71c381504e1e817158022c0
-  md5: c57e3c90726879738e06da536ddfe720
+- conda: https://conda.anaconda.org/conda-forge/linux-64/libllvmspirv23-23.1.4-h7ef34fa_0.conda
+  sha256: c16b6b71b42607bc50a7c470350221a270a20271ab0fd11a937a151374de91b3
+  md5: 02b893d73ad419e7c14e4633d845936a
   depends:
   - __glibc >=2.17,<3.0.a0
   - libgcc >=15
-  - libllvm23 >=23.1.2,<23.2.0a0
+  - libllvm23 >=23.1.7,<23.2.0a0
   - libstdcxx >=15
   constrains:
-  - llvm-spirv 23.1.2.* *_0
+  - llvm-spirv 23.1.4.* *_0
   - llvmdev  23.1.*
   license: NCSA
   license_family: BSD
   purls: []
   run_exports: {}
-  size: 1297050
-  timestamp: 1791335048656
+  size: 1294148
+  timestamp: 1797706145414
 - conda: https://conda.anaconda.org/conda-forge/linux-64/liblzma-5.8.5-h7cc23a3_0.conda
   sha256: 1c8eed71afb44eb91bb021853327bf9ae32d42087cb099a2af129000b1cebabb
   md5: 80a9f8c93cdc9aa695506875239d04b7
@@ -7691,17 +7691,17 @@ packages:
   run_exports: {}
   size: 12408083
   timestamp: 1797301407007
-- conda: https://conda.anaconda.org/conda-forge/noarch/r-biocmanager-1.30.27-r45hacb3a79_1.conda
-  sha256: d09e02f771957ba8361f214ff54b3275a4a99148b2261bfc10c04e8332b13169
-  md5: 208a12db1a8991f41a6ca9e54e365970
+- conda: https://conda.anaconda.org/conda-forge/noarch/r-biocmanager-1.30.28-r45hacb3a79_0.conda
+  sha256: eec593e6363638729fd787e9d30b86187ab0d6ba746d49ee28a8969eba8b5f4d
+  md5: 920cd82e497feabe57df851d597362ab
   depends:
   - r-base >=4.5,<4.6.0a0
   license: Artistic-2.0
   license_family: OTHER
   purls: []
   run_exports: {}
-  size: 645658
-  timestamp: 1797015503469
+  size: 649384
+  timestamp: 1797707023647
 - conda: https://conda.anaconda.org/conda-forge/noarch/r-blob-1.3.0-r45hacb3a79_1.conda
   sha256: f806aca94e1884fc892023010e5511e05d1c514bfd97d62be65a4c30c7711739
   md5: a43c29c0c4a1147decc694962c3e654f
