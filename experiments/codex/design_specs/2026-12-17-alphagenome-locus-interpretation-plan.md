@@ -590,6 +590,149 @@ assert deficient_percentile is None
 
 **Files** — Create `A/compare_runs.py`, `D/alphagenome_pilot.py`, `T/test_compare_runs.py`, `T/test_pipeline.py`. Extend `G/alphagenome_asset_generator.py`.
 
+### How to compare the same locus across fine-mapping runs
+
+Suppose gene X in monocytes tops the distributed ranking under the uniform prior.
+Does it still lead when SuSiE uses an external or internal PolyFun prior? If it does,
+are the same variants responsible, and do they still suggest the same direction of
+effect on risk?
+
+Task 7 gives us rankings **within** a credible set. `CompareAlphaGenomeRunsTask`
+puts the evidence from different fits side by side. To understand what changed, we
+first need to establish which variants the fits share. We can then follow a particular
+gene and condition across those fits, even when it drops out of the top few places.
+
+#### Which credible sets should we compare?
+
+SuSiE assigns labels such as L2 and L5 within a fit. Changing the prior or filtering
+can change those labels. Two sets called L2 can cover different parts of a locus,
+while L2 in one run and L5 in another can contain many of the same variants.
+
+Consider two hypothetical runs at one locus. Each letter stands for a distinct
+hg38 allele identified by chromosome, position, REF and ALT. The numbers are the
+within-set weights from Task 6. A dash means the allele is outside that set.
+
+| Run | Set | A | B | C | D |
+|---|---|---:|---:|---:|---:|
+| Uniform, standard filtering | L2 | 0.60 | 0.20 | 0.20 | — |
+| External PolyFun, standard filtering | L5 | 0.15 | 0.45 | — | 0.40 |
+
+The intersection contains A and B. The union contains A, B, C and D. The two shared
+alleles carry 80% of the uniform set's weight and 60% of the PolyFun set's weight.
+This is why it helps to inspect the weights alongside the membership lists. The
+same two alleles are present, but the fit now gives B three times as much weight as A.
+
+Record the intersection and union for every pair of sets across runs at the locus in
+`overlap.parquet`. Keeping all overlaps lets us see several situations that choosing
+just the closest match would hide.
+
+- **Possible split.** Suppose PolyFun also reports L7 containing C and E. Uniform L2
+  now overlaps both L5 and L7. Keep both comparisons so we can see where C went.
+- **Possible merge.** Viewed in the reverse direction, two PolyFun sets overlap a
+  single uniform set. These flags describe shared membership. Even one shared allele
+  can create an overlap, so inspect its weight before interpreting a split or merge.
+- **No counterpart.** If no set in the other run shares an allele, keep the unmatched
+  set visible. Distinguish this from a run where SuSiE reported no credible set or
+  where every set fell below the purity threshold. The input and mapping status tables
+  preserve those distinctions even when there are no ranking rows to join.
+
+#### What changed for gene X?
+
+Return to L2 and L5. Assume AlphaGenome calls A and B for gene X in monocytes, with
+selected expression changes of +0.30 and −0.20 respectively. Both have trusted,
+positive GWAS effects for ALT. Consequently A suggests higher expression goes with
+higher risk, while B suggests the opposite. Neither C nor D receives a call for X.
+
+| Evidence for X in monocytes | Uniform L2 | External PolyFun L5 |
+|---|---:|---:|
+| Call probability | 0.60 + 0.20 = 0.80 | 0.15 + 0.45 = 0.60 |
+| Largest contributor to called weight | A (75%) | B (75%) |
+| Direction agreement | (0.60 − 0.20) / 0.80 = +0.50 | (0.15 − 0.45) / 0.60 = −0.50 |
+| Strongest single prediction | A (+0.30) | A (+0.30) |
+
+The strongest prediction is unchanged. The variant carrying most of the called
+weight switches from A to B, and the weighted direction reverses. Looking only at
+the peak would miss both changes. If either run lacks trusted direction evidence,
+leave that direction unknown and withhold the reversal flag.
+
+Ranks also depend on the competition. Suppose the only other eligible pair is gene Y
+in B cells, called for B and D. Its call probability rises from 0.20 to 0.85. X moves
+from first to second in the distributed ranking. Compare both ranks and the underlying
+scores so readers can tell whether X weakened, a competitor gained support, or both.
+
+Use the stable Ensembl gene ID and condition CURIE to line up rows in
+`comparison.parquet`. Keep run and set IDs on both sides. Hold the panel, thresholds
+and variant restrictions fixed when comparing priors. For chr20, compare standard
+and strict filtering within each prior separately. A change under PolyFun tells us
+how sensitive the result is to the prior. The runs reuse GWAS data and AlphaGenome
+predictions, so agreement cannot count as independent replication.
+
+Use `loci.parquet` and the consolidated status table to check that every requested
+locus and run is accounted for. For example, if a chr6 locus has a uniform set but
+no PolyFun set, report PolyFun support as unavailable. A call probability of zero
+would instead mean that a set was evaluated with adequate coverage and none of its
+posterior weight fell on called variants.
+
+### How the pilot fits into one build graph
+
+The comparison above uses A and B twice, with different weights. AlphaGenome only
+needs to score each allele once per condition because the prior affects the weights
+we apply afterwards. This separation determines how we connect the Tasks.
+
+`generate_alphagenome_assets` constructs the Tasks and returns them together as an
+`AlphaGenomeGroup`. For DecodeME, one group covers all six loci and their requested
+fits. The diagram shows the main dependencies within that group.
+
+```text
+SuSiE runs across loci, priors and filters
+                |
+                v
+        Fine-map table (2)
+                |
+                v
+    Select members and background (3a)
+                |
+                v
+      Map alleles to hg38 (3b)
+                |
+                v
+    Requests and scoring batches (5) <---- Control review (10)
+                |
+                v
+        Collected scores (5)
+                |
+                v
+    Summaries per analysis (6) <---------- Mapped memberships (3b)
+                |
+                v
+    Rankings per analysis (7) <---------- Mapped memberships (3b)
+                |
+                v
+          Compare runs (8) <------------- Fine-map table (2)
+                           <------------- Mapped memberships (3b)
+```
+
+Task 5 deduplicates the union of requests. In the four-allele example, one condition
+requires four member requests across the two sets, even though there are six membership
+rows. Task 6 joins the scores back to the mapped memberships so A contributes 0.60 in
+L2 and 0.15 in L5. The default, lower-threshold and SNV-only summaries all read the
+same score asset. Task 8 also reads the original table and mapped memberships directly
+so it can reconstruct overlap and account for missing sets.
+
+The IBD and height controls each use a separate group in the same graph. Task 9's
+benchmark can read DecodeME weights directly from the fine-map table while it tests
+recovery using control scores. Task 10's control review then feeds the DecodeME request
+Task. This ordering allows the benchmark to finish before any DecodeME scoring starts.
+
+The generator declares every dependency and scoring batch up front. Task 10 invokes
+the runner once with the report as its target. Changing a summary threshold reuses
+the scores. Changing the hg38 reference panel reuses the source-build selection.
+Changing the sampling bins requires a new selection and mapping. The offline test
+checks these boundaries with synthetic inputs and a scorer that records the requests
+it receives.
+
+### Implementation checklist
+
 - [ ] Exercise [A0a] through [C] offline with two priors, changed labels, split/merged memberships, a direction reversal and an empty fit. Test that changing weights changes support while scoring the same allele once per condition.
 
 ```python
@@ -610,6 +753,109 @@ assert {"split", "merged", "changed_driver", "direction_reversal"} <= flags
 **New build-system Tasks** — `ResolutionBenchmarkTask`
 
 **Files** — Create `mecfs_bio/assets/gwas/alphagenome_controls.py`, `A/resolution_benchmark.py`, `T/test_resolution_benchmark.py`. Extend `X/protocol.md`.
+
+### Can we still find a known target when many variants are plausible?
+
+Suppose we recover ETS2 at the inflammatory bowel disease (IBD) control locus when
+SuSiE places most of the weight on rs2836882. How much does that tell us about our
+chances at a locus like DecodeME chr15, where the primary credible set has 147
+members? Two things can go wrong. The known allele may carry so little weight that
+its predicted effect contributes very little to the set summary. And with 146 other
+variants to examine, a strong prediction for a different gene may win the peak ranking.
+
+`ResolutionBenchmarkTask` lets us study both problems at a locus where we already
+know which gene to look for. We keep the known allele in every synthetic set and
+ask how often each of Task 7's rankings puts the target near the top. All numbers
+in the worked examples below are illustrative.
+
+#### Start with the original control fits
+
+Run each control through the same selection, hg38 mapping, scoring and ranking
+Tasks as DecodeME. For IBD, follow rs2836882 and ETS2 in monocytes and macrophages.
+For height, follow rs2038740 and SCUBE3 in chondrocytes, including how SCUBE3 fares
+against TCP11. Fix the expected alleles, stable gene IDs, conditions and directions
+before looking at the rankings. Otherwise we could inadvertently pick the target
+or cell type that happened to score best.
+
+Save the target's rank under both methods in the original SuSiE fit. This gives us
+a baseline for each locus. If the target already ranks poorly, investigate the
+original fit and predictions before attributing the result to dilution. In particular,
+check that the known allele entered the fit, survived mapping and was scored in the
+expected condition. Adding the known allele to a synthetic set cannot repair a
+missing baseline.
+
+#### What changes between simulations?
+
+| Scenario | What we give the synthetic set | What we learn |
+|---|---|---|
+| Equal weights | 25, 50, 100 or 150 members, all equally likely | How recovery changes as the number of competitors grows and each member's share shrinks |
+| DecodeME weights | One actual normalized weight vector at its original length | How recovery changes when a few members carry more weight than the rest |
+
+For example, to replay chr15 at the IBD locus, take the 147 weights from the
+DecodeME fine-map table with `extract_weight_vectors`. Keep rs2836882 and draw
+146 distinct neighbours from the scored **IBD** pool using Task 3a's MAF and
+distance bins. Only the weights travel between loci. The variants, genes and
+AlphaGenome predictions all come from the control locus. This is why we can run
+the benchmark before requesting any DecodeME predictions.
+
+#### One draw, worked through both rankings
+
+Use a four-member example to see how placement matters. Suppose the normalized
+weights are 0.60, 0.25, 0.10 and 0.05. The known allele calls ETS2 with a selected
+score of +0.40. Neighbour A calls another gene with a score of −0.30. Assume these
+are the only calls and both genes have complete coverage.
+
+| Assignment | Known allele | Neighbour A | Neighbour B | Neighbour C |
+|---|---:|---:|---:|---:|
+| Known allele placed first | 0.60 | 0.25 | 0.10 | 0.05 |
+| Example draw with the known allele placed third | 0.10 | 0.60 | 0.25 | 0.05 |
+
+In the first row ETS2 wins the distributed ranking by 0.60 to 0.25. In the second
+it loses by 0.10 to 0.60. ETS2 wins the peak ranking in both rows because 0.40
+exceeds 0.30 in absolute value. Reassigning weights alone cannot change the peak
+for a fixed set of scored alleles. Drawing a different neighbour with a stronger
+call can change it.
+
+Run two placement rules. First, always give the known allele the largest weight.
+Second, sample its position with probabilities equal to the weights. In this example
+it has a 60% chance of receiving the first weight and a 10% chance of receiving the
+third. Randomly distribute the remaining weights among the sampled neighbours.
+For equal weights, both rules give the known allele exactly the same share.
+
+Repeat each scenario and placement 100 times with recorded seeds. Recompute Task 6's
+summaries and Task 7's rankings from the cached control scores. A draw requires no
+new SuSiE fit or API call. If the matched pool cannot supply enough distinct neighbours,
+record the draw as infeasible instead of silently shrinking the set.
+
+#### How do we count a recovery?
+
+Task 7 ranks gene–condition pairs. Here we want to know how many **distinct genes**
+a reader would have to examine to find the target. For each ranking separately,
+keep each gene's best tier-1 condition using that ranking's score and tie rules.
+If one competitor occupies the first three rows in three cell types, it counts as
+one gene. If two genes are ahead of ETS2 and ETS2 ties another gene for places
+three and four, record rank four. This is a top-five recovery and a top-three miss.
+An alphabetical display order must never decide a hit.
+
+Record whether the expected condition and direction agree separately. Finding
+ETS2 in a different cell type can count as gene recovery while leaving the proposed
+mechanism unsupported. A missing target or an absence of signal in an otherwise
+feasible draw counts as a miss. Preserve the reason so a coverage problem can be
+distinguished from a competitor outranking the target.
+
+Keep individual results in `draws.parquet` and summarize them in `recovery.parquet`.
+For example, if 10 of 100 draws are infeasible and 54 of the remaining 90 recover
+the target in the top three, report 54/90 (60%) alongside the 10 infeasible draws.
+If none are feasible, the recovery rate is unavailable. Compare each scenario with
+the original rank and show the number of eligible genes. A top-five hit carries
+little information when only five genes were eligible.
+
+These repeats describe how the rankings behave around a particular control allele.
+They do not reproduce the linkage disequilibrium that generated a real SuSiE fit.
+The two published controls were selected for their known results. Repeating each
+one 100 times still leaves us with two independent control loci.
+
+### Implementation checklist
 
 - [ ] Test ties at the third-place boundary, multiple conditions per gene, missing targets, all-zero evidence, insufficient matched variants and reproducibility. Assert repeated simulations never trigger scoring.
 
@@ -632,6 +878,119 @@ assert repeated_results.equals(results)
 **New build-system Tasks** — `ControlReviewTask`, `AlphaGenomePilotReportTask`
 
 **Files** — Create `X/run_pilot.py`, `X/pilot_review.md`, `A/pilot_report.py` and `T/test_pilot_report.py`.
+
+### What happens when we run the pilot?
+
+There are two decisions to make at different points in the pilot. **Can we trust
+the implementation enough to score DecodeME?** We can check this against the
+positive controls before spending any requests on DecodeME. **Are the resulting
+hypotheses worth pursuing?** That requires reading the benchmark and the evidence
+at each DecodeME locus. The two Tasks in this section support those decisions.
+
+#### How can the controls run first in a single build?
+
+`X/run_pilot.py` constructs the whole graph from Task 8 and asks the runner to
+build the final report. The runner follows the dependencies back to the inputs.
+The important ordering comes from which assets each Task needs.
+
+| Step | Inputs needed | What becomes available |
+|---|---|---|
+| Prepare the controls and DecodeME inputs | Existing fine-mapping runs and reference assets | Control rankings and the DecodeME fine-map table, including its weights |
+| Run the resolution benchmark | Scored control variants, their baseline rankings and DecodeME weights | Recovery results for each control and scenario |
+| Review the controls | Original control rankings and benchmark results | A saved decision with diagnostics |
+| Request DecodeME scores | Passing review, mapped DecodeME alleles, panel and catalogue | A deduplicated request table for the scoring batches |
+| Assemble the report | Review, DecodeME rankings and cross-run comparisons | A shortlist with supporting evidence, uncertainties and an account of every locus |
+
+The runner can select and map DecodeME variants while the control results are still
+pending. It cannot issue a DecodeME scoring request until `ControlReviewTask` has
+produced a passing decision. Control scoring has no such dependency. Task 9 needs
+the DecodeME weights alone, so neither control waits for a DecodeME prediction.
+The review changes whether work may proceed. All Tasks and dependencies are already
+declared when the runner starts.
+
+#### What does the control review check?
+
+Use the expectations recorded in Task 4's protocol. At the IBD locus, check whether
+rs2836882 is the leading alpha variant called for increased ETS2 expression in the
+specified monocyte or macrophage conditions. At the height locus, check the prediction
+for rs2038740 and increased SCUBE3 expression in chondrocytes, including the comparison
+with TCP11. Inspect the supporting alleles and channels as well as the gene names.
+
+For example, suppose the control expects the reported allele to increase expression,
+but the selected ALT-versus-REF score is negative. First establish which allele the
+control describes. If it is REF, a negative ALT-versus-REF score is consistent with
+the expectation. If it is ALT, investigate the disagreement. Check the source alleles,
+liftover, hg38 orientation and selected expression channel before drawing a conclusion.
+The GWAS beta answers a different question about the allele's association with the
+trait. Its sign is needed when translating an expression change into trait direction.
+
+The review also checks that the benchmark accounts for each planned draw. Consider
+three illustrative outcomes.
+
+| Observation | Consequence |
+|---|---|
+| Both original controls pass. Of 100 planned draws, 90 are feasible and 10 have a documented matching shortfall. | All draws are accounted for. Show the shortfall alongside recovery. |
+| Both original controls pass, but only 90 of 100 draws appear and the other 10 are unexplained. | Return `review_controls` and investigate the missing results. |
+| The expected allele fails the frozen expression-direction check, even though its target ranks first. | Return `review_controls`. A high gene rank alone cannot establish correct orientation. |
+
+If an original control fails or benchmark accounting is incomplete,
+`ControlReviewTask` writes the decision and diagnostics as its completed asset.
+The DecodeME request Task reads that asset, logs its ID and raises before sending
+requests. The diagnostics survive the failed build because the runner has already
+published the review. This also gives the offline test two observable outcomes to
+check, a readable review and zero DecodeME requests.
+
+Poor recovery in a fully accounted simulation is itself a result. Suppose both
+controls pass on their original fits but the known genes rarely reach the top five
+in 150-member sets. Record that limitation before reading the chr15 results. A
+weak showing for a candidate in a 147-member set would then give us little reason
+to rule it out. Choosing a recovery cutoff after seeing those results would obscure
+the limitation the benchmark was designed to measure.
+
+### How to read the pilot report
+
+`AlphaGenomePilotReportTask` collects the evidence for review. Start with the
+control findings and read the benchmark scenarios closest to each locus in both
+set size and concentration of posterior weight. Then use the locus order in the
+checklist below. For each locus, start with the standard uniform fit and consider
+three questions.
+
+1. **What supports the candidate?** Compare the two rankings. Identify the alleles
+   responsible, their posterior weights, the predicted expression changes and the
+   conditions in which they occur. Check whether the proposed trait direction rests
+   on one trusted allele or several. Include the strongest competing explanation.
+2. **What changes the interpretation?** Check the alternative priors, the lower
+   effect threshold and the SNV-only analysis. For chr20 also inspect strict
+   filtering. Look for a changed driver, a reversed direction, an imputed channel
+   or missing coverage. Read any matched percentile in light of the size of the
+   search and the number of distinct background draws.
+3. **What evidence comes from elsewhere?** Check available colocalisation results,
+   Mendelian randomization direction and gene rankings using stable identifiers.
+   Distinguish a contradictory result from an analysis that was never available.
+   Keep agreement between SuSiE priors separate from these external comparisons.
+
+For example, the chr20 standard fit includes a singleton at 20:47743125 in the
+planning data. If that allele receives a call, its within-set call probability
+for that pair is automatically 1.00 because it carries the entire weight. There
+is no second allele supporting the direction. If the singleton disappears under
+strict filtering, record the loss of the set and review the association diagnostics.
+Reporting a change from 1.00 to zero would falsely imply that the strict fit
+evaluated the same set and found no call.
+
+Give loci without a shortlist entry an explicit outcome too. For chr6 26–27 Mb,
+an empty set of eligible variants means there was nothing to score. At another
+locus we may have scored every member and found no calls at the default thresholds.
+At a third, a gene may fall outside the model's window. These outcomes have different
+implications for what the pilot examined.
+
+Use `X/pilot_review.md` to explain which hypotheses merit follow-up and why.
+Record actual API requests, retries and elapsed time alongside the coverage and
+recovery results. The decision to extend the analysis to exploratory loci depends
+on what we learned at comparable resolution, the evidence for specific candidates
+and the cost of scoring more loci. The pilot ends with that assessment, including
+the possibility that no candidate warrants further work.
+
+### Implementation checklist
 
 - [ ] Test a synthetic control failure and an empty locus. A failed control must be visible before any DecodeME interpretation. Include a complete offline run with all terminal outputs and the real temporary runner.
 
