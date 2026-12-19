@@ -340,7 +340,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/tbb-devel-2023.0.0-hfd44327_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/tk-8.6.13-noxft_h1df4ec4_4.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/tktable-2.10-h0eb2ad0_11.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/ty-1.4.0-h39d0f39_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/ty-1.5.0-h39d0f39_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/typos-1.53.0-hf19af3b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/typst-0.15.1-h2d90d6e_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/uriparser-1.0.3-hd2095e1_0.conda
@@ -7026,20 +7026,20 @@ packages:
   run_exports: {}
   size: 103903
   timestamp: 1789042709956
-- conda: https://conda.anaconda.org/conda-forge/linux-64/ty-1.4.0-h39d0f39_0.conda
-  sha256: 156af61b95805612ec4e5621ad46c887b0873b2a0e5d4704f27e8943183438bd
-  md5: 84fe81d88df74946a5cea493f26e2fb2
+- conda: https://conda.anaconda.org/conda-forge/linux-64/ty-1.5.0-h39d0f39_0.conda
+  sha256: 5af4f6329aa3d1971c7c1da48bf2bc550957fcc27cc032c324e2db0bb92e0354
+  md5: 049a40ffcdf6694a203f428784a3ef86
   depends:
   - __glibc >=2.17,<3.0.a0
   - libgcc >=15
   constrains:
   - __glibc >=2.17
   license: MIT
-  license_family: MIT
-  purls: []
+  purls:
+  - pkg:pypi/ty?source=compressed-mapping
   run_exports: {}
-  size: 14557991
-  timestamp: 1796958759749
+  size: 14248768
+  timestamp: 1797580592060
 - conda: https://conda.anaconda.org/conda-forge/linux-64/typos-1.53.0-hf19af3b_0.conda
   sha256: e3c32ae4bd187c31445c83a5eb17208b5fa2a024a90c9774d4702b582bc42d6a
   md5: 3a20c66fa38c9f5dcfc0067402f77b04
