@@ -260,7 +260,7 @@ class GeneticCorrelationClustermapTask(Task):
         genetic_corr_source: GeneticCorrSource,
         plot_options: GeneticCorrPlotMode,
         *,
-        optimal_ordering: bool = False,
+        optimal_ordering: bool = True,
     ) -> Self:
         src_meta = genetic_corr_source.task.meta
         assert isinstance(src_meta, ResultTableMeta)

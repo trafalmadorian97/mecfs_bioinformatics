@@ -13,5 +13,4 @@ CT_LDSC_FAST_INITIAL_PLOT = GeneticCorrelationClustermapTask.create_std_with_clu
         task=CT_LDSC_FAST_INITIAL_ASSET_GENERATOR.pairs_task
     ),
     plot_options=RGWithAsterisk(color_scale="tropic"),
-    optimal_ordering=True,
 )

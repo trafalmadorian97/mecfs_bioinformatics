@@ -27,7 +27,7 @@ from mecfs_bio.build_system.task.xr_pipes.xr_identity import (
 from mecfs_bio.build_system.wf.base_wf import make_wf
 
 
-def test_optimal_ordering_brings_similar_profiles_together_on_both_axes() -> None:
+def test_optimal_ordering_is_default_on_both_axes_and_can_be_disabled() -> None:
     # A and B cluster first. C is closer to B, so B belongs in the middle.
     dims = (XR_TRAIT_1_DIM, XR_TRAIT_2_DIM)
     profiles = xr.Dataset(
@@ -49,17 +49,17 @@ def test_optimal_ordering_brings_similar_profiles_together_on_both_axes() -> Non
     default = GeneticCorrelationClustermapTask.create_std_with_clustering(
         "default", genetic_corr_source=source, plot_options=RGWithAsterisk()
     )
-    optimal = GeneticCorrelationClustermapTask.create_std_with_clustering(
-        "optimal",
+    unoptimized = GeneticCorrelationClustermapTask.create_std_with_clustering(
+        "unoptimized",
         genetic_corr_source=source,
         plot_options=RGWithAsterisk(),
-        optimal_ordering=True,
+        optimal_ordering=False,
     )
     default_result = default.xr_pipe.process(profiles)
-    optimal_result = optimal.xr_pipe.process(profiles)
+    unoptimized_result = unoptimized.xr_pipe.process(profiles)
     for dim in dims:
-        assert default_result[dim].values[1] == "A"
-        assert optimal_result[dim].values[1] == "B"
+        assert default_result[dim].values[1] == "B"
+        assert unoptimized_result[dim].values[1] == "A"
 
 
 def test_genetic_correlation_clustermap(tmp_path: Path) -> None:
