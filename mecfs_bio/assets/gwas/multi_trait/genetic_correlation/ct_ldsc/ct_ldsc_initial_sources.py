@@ -1,7 +1,4 @@
-"""
-The traits of the initial cross-trait genetic correlation study, shared by the gwaslab CT-LDSC
-generator and the fast all-pairs CT-LDSC generator so both run on the identical source list.
-"""
+"""Pickled initial study inputs for cross-trait LD score regression."""
 
 from mecfs_bio.assets.gwas.asthma.han_et_al_2022.analysis.asthma_standard_analysis import (
     HAN_ASTHMA_STANDARD_ANALYSIS,
