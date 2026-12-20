@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import xarray as xr
 
 from mecfs_bio.build_system.asset.base_asset import Asset
 from mecfs_bio.build_system.asset.file_asset import FileAsset
@@ -9,9 +10,13 @@ from mecfs_bio.build_system.meta.read_spec.dataframe_read_spec import (
     DataFrameReadSpec,
     DataFrameTextFormat,
 )
+from mecfs_bio.build_system.meta.result_table_meta import ResultTableMeta
 from mecfs_bio.build_system.meta.simple_file_meta import SimpleFileMeta
 from mecfs_bio.build_system.task.fake_task import FakeTask
 from mecfs_bio.build_system.task.genetic_correlation_clustermap_task import (
+    XR_GENETIC_CORR_ARRAY,
+    XR_TRAIT_1_DIM,
+    XR_TRAIT_2_DIM,
     GeneticCorrelationClustermapTask,
     GeneticCorrSource,
     RGWithAsterisk,
@@ -20,6 +25,41 @@ from mecfs_bio.build_system.task.xr_pipes.xr_identity import (
     XRIdentityPipe,
 )
 from mecfs_bio.build_system.wf.base_wf import make_wf
+
+
+def test_optimal_ordering_brings_similar_profiles_together_on_both_axes() -> None:
+    # A and B cluster first. C is closer to B, so B belongs in the middle.
+    dims = (XR_TRAIT_1_DIM, XR_TRAIT_2_DIM)
+    profiles = xr.Dataset(
+        {
+            XR_GENETIC_CORR_ARRAY: (
+                dims,
+                [[1.0, 0.9, 0.1], [0.9, 1.0, 0.3], [0.1, 0.3, 1.0]],
+            )
+        },
+        coords={dim: ["A", "B", "C"] for dim in dims},
+    )
+    source = GeneticCorrSource(
+        task=FakeTask(
+            ResultTableMeta(
+                id="pairs", trait="multi_trait", project="test", extension=".parquet"
+            )
+        )
+    )
+    default = GeneticCorrelationClustermapTask.create_std_with_clustering(
+        "default", genetic_corr_source=source, plot_options=RGWithAsterisk()
+    )
+    optimal = GeneticCorrelationClustermapTask.create_std_with_clustering(
+        "optimal",
+        genetic_corr_source=source,
+        plot_options=RGWithAsterisk(),
+        optimal_ordering=True,
+    )
+    default_result = default.xr_pipe.process(profiles)
+    optimal_result = optimal.xr_pipe.process(profiles)
+    for dim in dims:
+        assert default_result[dim].values[1] == "A"
+        assert optimal_result[dim].values[1] == "B"
 
 
 def test_genetic_correlation_clustermap(tmp_path: Path) -> None:

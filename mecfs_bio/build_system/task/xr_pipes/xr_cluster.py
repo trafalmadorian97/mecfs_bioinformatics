@@ -18,13 +18,16 @@ logger = structlog.get_logger()
 @frozen(slots=True)
 class XRCluster(XRDataPipe):
     """
-    Cluster a DataArray in an xarray dataset along a given dimension
+    Cluster a DataArray along a given dimension. With optimal_ordering enabled,
+    SciPy rotates branches of the same tree to minimize the sum of distances
+    between adjacent leaves.
     """
 
     array_name: str
     dim: str
     metric: Metric = "correlation"
     method: Linkage = "average"
+    optimal_ordering: bool = False
 
     def process(self, ds: xr.Dataset) -> xr.Dataset:
         array = ds[self.array_name]
@@ -35,7 +38,9 @@ class XRCluster(XRDataPipe):
 
         logger.debug(f"Clustering X with X.shape={X.shape}")
         row_dist = pdist(X, metric=self.metric)
-        row_linkage = linkage(row_dist, method=self.method)
+        row_linkage = linkage(
+            row_dist, method=self.method, optimal_ordering=self.optimal_ordering
+        )
         row_order = leaves_list(row_linkage)
         ds = ds.isel(
             {

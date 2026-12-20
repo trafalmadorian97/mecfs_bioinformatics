@@ -259,6 +259,8 @@ class GeneticCorrelationClustermapTask(Task):
         asset_id: str,
         genetic_corr_source: GeneticCorrSource,
         plot_options: GeneticCorrPlotMode,
+        *,
+        optimal_ordering: bool = False,
     ) -> Self:
         src_meta = genetic_corr_source.task.meta
         assert isinstance(src_meta, ResultTableMeta)
@@ -274,11 +276,13 @@ class GeneticCorrelationClustermapTask(Task):
                     array_name=XR_GENETIC_CORR_ARRAY,
                     dim=XR_TRAIT_1_DIM,
                     metric="euclidean",
+                    optimal_ordering=optimal_ordering,
                 ),
                 XRCluster(
                     array_name=XR_GENETIC_CORR_ARRAY,
                     dim=XR_TRAIT_2_DIM,
                     metric="euclidean",
+                    optimal_ordering=optimal_ordering,
                 ),
             ]
         )
