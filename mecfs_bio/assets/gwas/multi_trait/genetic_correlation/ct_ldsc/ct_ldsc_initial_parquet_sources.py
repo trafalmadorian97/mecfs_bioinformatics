@@ -9,6 +9,10 @@ from mecfs_bio.assets.gwas.asthma.han_et_al_2022.auxiliary.prevalence_info impor
 from mecfs_bio.assets.gwas.blood_pressure.keaton_et_al_diastolic.analysis.keaton_dbp_standard_analysis import (
     KEATON_DBP_STANDARD_ANALYSIS,
 )
+from mecfs_bio.assets.gwas.c_reactive_protein.said_et_al.analysis.said_crp_standard_analysis import (
+    SAID_ET_AL_EUR_CRP_SAMPLE_SIZE,
+    SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS,
+)
 from mecfs_bio.assets.gwas.ebv_dna.nyeo_et_al.analysis.ebv_dna_standard_analysis import (
     EBV_DNA_STANDARD_ANALYSIS,
 )
@@ -38,6 +42,10 @@ from mecfs_bio.assets.gwas.migraine.uk_biobank_2025.analysis.uk_biobank_2025_mig
 )
 from mecfs_bio.assets.gwas.multisite_pain.johnston_et_al.analysis.johnston_standard_analysis import (
     JOHNSTON_ET_AL_PAIN_STANDARD_ANALYSIS,
+)
+from mecfs_bio.assets.gwas.rheumtoid_arthritis.decode_seropositive.analysis.ra_seropositive_standard_analysis import (
+    SEROPOSITIVE_RA_PREVALENCE_INFO,
+    SEROPOSITIVE_RA_STANDARD_ANALYSIS,
 )
 from mecfs_bio.assets.gwas.schizophrenia.pgc2022.auxiliary.prevalance_info import (
     PGC_2022_PREVALENCE_INFO,
@@ -202,5 +210,15 @@ CT_LDSC_INITIAL_PARQUET_SOURCES: list[SumstatsSource] = [
             sample_prevalence=0.5,
             estimated_population_prevalence=0.027,  # https://www.nature.com/articles/s41467-026-75256-6
         ),
+    ),
+    SumstatsSource(
+        SEROPOSITIVE_RA_STANDARD_ANALYSIS.tasks.magma_tasks.parquet_file_task,
+        alias="Seropositive_RA",
+        sample_info=SEROPOSITIVE_RA_PREVALENCE_INFO,
+    ),
+    SumstatsSource(
+        SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
+        alias="CRP",
+        sample_info=QuantPhenotype(total_sample_size=SAID_ET_AL_EUR_CRP_SAMPLE_SIZE),
     ),
 ]

@@ -44,6 +44,8 @@ store behave.
 
 ## External data and reproducibility
 
+- **Cite the exact source URL where possible.** For example, link a GWAS sample size to the
+  study's specific GWAS Catalog metadata YAML file.
 - **Acquire every input through a Task.** Builds must work on a fresh machine. Don't read from
   ad-hoc local caches such as `~/.gwaslab/`; wrap the download as a Task. Exception: a file bundled
   inside a pinned Python dependency may be resolved from the installed package path.

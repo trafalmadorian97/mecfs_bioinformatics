@@ -11,6 +11,10 @@ from mecfs_bio.build_system.task.gwaslab.gwaslab_genetic_corr_by_ct_ldsc_task im
     QuantPhenotype,
 )
 
+# European sample size from the GWAS Catalog metadata for the harmonised file.
+# https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90029001-GCST90030000/GCST90029070/harmonised/35459240-GCST90029070-EFO_0004458.h.tsv.gz-meta.yaml
+SAID_ET_AL_EUR_CRP_SAMPLE_SIZE = 575_531
+
 SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS = (
     concrete_standard_analysis_generator_assume_already_has_rsid(
         base_name="said_et_al_2022_crp_eur",
@@ -25,7 +29,7 @@ SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS = (
             se="standard_error",
             p="p_value",
         ),
-        sample_size=575531,  # source: GWAS catalog yaml file
+        sample_size=SAID_ET_AL_EUR_CRP_SAMPLE_SIZE,
         phenotype_info_for_ldsc=QuantPhenotype(),
     )
 )
