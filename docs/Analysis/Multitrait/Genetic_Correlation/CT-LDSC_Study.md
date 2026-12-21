@@ -18,6 +18,7 @@ I applied [cross-trait linkage disequilibrium score regression](../../../Bioinfo
 The traits are:
 
 - **Asthma** from the GWAS of Han et al.[@han2020genome]  Numerous authors have theorized a relationship between autonomic dysfunction, ME/CFS, and the activation of mast cells[@novak2022mast], but the evidence supporting these theories typically comes from small studies. I added asthma as a prototypical example of a common disease involving the IgE/ mast cell immune axis[^asthma_note].
+- **C-reactive protein** from the GWAS of Said et al.[@said2022genetic]. C-reactive protein is a fundamental blood biomarker used to assess the acute inflammatory response. Given the association of ME/CFS with viral infection and the long-populated immune connection, I thought it worth including.
 - Diastolic blood pressure (**DBP**) from the Keaton et al.[@keaton2024genome] It has been postulated that ME/CFS is related to dysregulation of blood flow[@van2020cerebral].  I included the Keaton study as a well-powered, well-measured GWAS of a blood-flow related trait.
 - **Educational attainment** from Lee et al[@lee2018gene], an example of an extremely complex trait with many determinants, some which lie in the central nervous system.
 - **Inflammatory bowel disease** from Liu et al.[@liu2023genetic] Like asthma, IBD is an immunological disease, but it operates via a different subsystem of the immune system.  I was interested in observing how this contrast is reflected in genetic correlations.
@@ -28,12 +29,14 @@ The traits are:
 - **Migraine**, from the UK biobank GWAS of Migraine[^migraine_note].
 - **Multi-site pain**, from Johnston et al.[@johnston2019genome] The DecodeME preprint reported colocalization between the ME/CFS signal and a multi-site chronic pain signal at a locus on chromosome 17.  I added multi-site pain to investigate whether there was evidence of genome-wide matching between pain and ME/CFS, in addition to localized matching.
 - **Schizophrenia** from the 2022 PGC study[@trubetskoy2022mapping]. Unlike certain other common complex diseases of the central nervous system, schizophrenia has a severe and relatively distinctive phenotype, which reduces the likelihood of diagnostic error.  In addition to involving genes active in neurons, genetic risk for schizophrenia appears to also be driven by the immunological genes[^sch_note].  It may thus be reasonable to describe schizophrenia as a neuroimmune condition. ME/CFS has also been called a neuroimmune condition, though the phenotypes of the two diseases are vastly different.
+- **Seropositive rheumatoid arthritis** from the deCODE meta-GWAS[@saevarsdottir2022multiomics]. This is another autoimmune condition.  Again, given the speculation of an auto-immune connection in ME/CFS, I thought it a worthwhile comparison.  The use of the seropositive subset of patients has the advantage of greater diagnostic certainty, which produces a less noisy GWAS.
 - **Syncope** from the GWAS of Aegisdottir et al.[@aegisdottir2023genetic] ME/CFS is often categorized as a disease of the autonomic nervous system, and grouped with Syncope and POTs.
 
 ## Comment on results
 - Fibromyalgia is the trait most strongly genetically correlated with ME/CFS. This intriguing finding deserves follow-up.
 - The second most strongly genetically correlated trait is multi-site pain. This is consistent with the [observation](https://www.s4me.info/threads/genome-wide-association-study-of-multisite-chronic-pain-in-uk-biobank-2019-johnston.44973/post-674317) that the Manhattan plots for DecodeME and multi-site pain appear to match closely at several loci.  This finding also deserves follow-up.
 - ME/CFS also has significant genetic correlations with schizophrenia, syncope, migraine, asthma, and lupus.  As is often the case in genetic correlation studies, these correlations are difficult to interpret. There are numerous possible theories.  For instance, the correlation between asthma and ME/CFS could reflect an IgE-related immune etiology, while the correlation between ME/CFS and Schizophrenia could reflect neurological etiology; or all correlations could reflect some common immune pathway. 
+- Interestingly, C-reactive protein is significantly more genetically correlated with multisite pain and fibromyalgia than with DecodeME. It is unclear what this indicates.  One could speculate that some proportion of patients with fibromyalgia are multisite pain actually have an underlying undiagnosed autoimmune condition.
 
 ## Next steps
 

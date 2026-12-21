@@ -44,6 +44,14 @@ _pre_gwaslab_pipe = CompositePipe(
         _add_effective_n,
     ]
 )
+
+# Use a 50% case fraction for liability conversion with per-variant effective sample sizes.
+# Approximate seropositive prevalence as half the 1% estimate for all RA
+# reported at https://pmc.ncbi.nlm.nih.gov/articles/PMC8053349/.
+SEROPOSITIVE_RA_PREVALENCE_INFO = BinaryPhenotypeSampleInfo(
+    sample_prevalence=0.5, estimated_population_prevalence=0.005
+)
+
 SEROPOSITIVE_RA_STANDARD_ANALYSIS = concrete_standard_analysis_generator_no_rsid(
     base_name="decode_ra_seropositive",
     raw_gwas_data_task=SEROPOS_RA_FILTERED_FOR_FREQ,  # PARQUET_SEROPOS_RA,
@@ -62,8 +70,5 @@ SEROPOSITIVE_RA_STANDARD_ANALYSIS = concrete_standard_analysis_generator_no_rsid
     pre_pipe_before_rsid_assignment=_pre_gwaslab_pipe,
     pre_pipe_after_rsid_assignment=CompositePipe([ComputeBetaPipe(), ComputeSEPipe()]),
     filter_indels_in_harmonized=True,
-    phenotype_info_for_ldsc=BinaryPhenotypeSampleInfo(
-        sample_prevalence=0.5, estimated_population_prevalence=0.005
-    ),  # Sample prevalence must be set to 0.5 since we are working with effective sample sizes.
-    # Pop prevalence comes from https://pmc.ncbi.nlm.nih.gov/articles/PMC8053349/ which estimates 1% for RA in general.  Divide by 2 for a rough estimate for seropositive RA.
+    phenotype_info_for_ldsc=SEROPOSITIVE_RA_PREVALENCE_INFO,
 )
