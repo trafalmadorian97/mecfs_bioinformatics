@@ -16,10 +16,13 @@ We are interested in determining whether two traits share a causal variant at a 
 - $g_{k,i}\in\mathbb{R}^{N_k}$ is the $i$th column of $G_k$.
 - $\beta_{k}\in\mathbb{R}^{Q}$ is the vector of true joint variant effect sizes for trait $k$.
 - $\hat\beta_{k,i}\in\mathbb{R}$ is the GWAS marginal regression coefficient of variant $i$ in GWAS $k$.
-- $V_{k,i}\in\mathbb{R}$ is the squared standard error of $\hat\beta_{k,i}$.
+- $V_{k,i}\in\mathbb{R}$ is the true squared standard error of $\hat\beta_{k,i}$.
+- $\hat V_{k,i}$ is the sampling estimate of $V_{k,i}.$
 - $\epsilon_k\in\mathbb{R}^{N_k}$ is the part of $y_k$ not determined by variants at the locus.  $\epsilon_k$ includes the effects of the environment and other loci.
 - $\sigma^2_k>0$ is the variance of the components of $\epsilon_k$.
 
+
+[//]: # (TODO: Add section at the end going from Bayes factor to approximate Bayes factor by substituting \hat V for V.)
 
 Our data generating model is:
 
