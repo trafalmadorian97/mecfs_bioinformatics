@@ -13,6 +13,7 @@ form of these rules.
 | [python-style.md](python-style.md) | Writing or refactoring any Python: paths, types and interfaces, fail-fast invariants, function signatures, comments and docstrings, dataframes, subprocesses |
 | [build-system-and-tasks.md](build-system-and-tasks.md) | Writing a `Task`, deciding which layer code belongs in, adding external data, or reasoning about caching and the asset store |
 | [genomic-data.md](genomic-data.md) | Defining columns, joining gene or protein tables, harmonizing alleles, choosing significance thresholds |
+| [mathematical_derivations.md](mathematical_derivations.md) | Writing or reviewing mathematical derivations, introducing matrices, or working through numerical examples |
 | [testing.md](testing.md) | Adding, changing, or running tests |
 | [workflow.md](workflow.md) | Verifying changes, adding dependencies, placing experiments, specs, and notes, committing, reading papers |
 | [documentation-site.md](documentation-site.md) | Touching anything under `docs/` or producing figures and tables for it |
