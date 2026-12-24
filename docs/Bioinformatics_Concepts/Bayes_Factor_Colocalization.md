@@ -1,25 +1,28 @@
 # Bayes Factor Colocalization
 
-Bayes factor colocalization[@giambartolomei2014bayesian] is a [colocalization](Colocalization.md) strategy which is simple, but which requires assumptions.  It forms the basis for more advanced colocalization methods.
+Bayes factor colocalization[@giambartolomei2014bayesian] is a [colocalization](Colocalization.md) method which is simple, but which requires strong assumptions.  It forms the basis for more advanced colocalization methods.
 
 
 
 ## Data generating model
 
-Assume initially that both traits are quantitative.  Assume the following generative model:
+We are interested in determining whether two traits share a causal variant at a locus. Assume initially that both traits are quantitative.  Assume the following generative model:
 
 
+- There are two GWAS, one for each of the two traits.  There are $N_1$ participants in the first GWAS and $N_2$ participants in the second GWAS.
 - There are $Q$ genetic variants at the locus of interest.
-- There are two GWAS.  There are $N_1$ participants in the first GWAS and $N_2$ participants in the second GWAS.
 - $y_k\in\mathbb{R}^{N_k}$ is the vector of phenotypes for participants in GWAS $k$.
 - $G_k \in \mathbb{R}^{N_k \times Q}$ is the genotype matrix for GWAS $k$ at the locus.
 - $g_{k,i}\in\mathbb{R}^{N_k}$ is the $i$th column of $G_k$.
 - $\beta_{k}\in\mathbb{R}^{Q}$ is the vector of true joint variant effect sizes for trait $k$.
 - $\hat\beta_{k,i}\in\mathbb{R}$ is the GWAS marginal regression coefficient of variant $i$ in GWAS $k$.
-- $V_{k,i}\in\mathbb{R}$ is the squared standard error of $\hat\beta_{k,i}$.
+- $V_{k,i}\in\mathbb{R}$ is the true squared standard error of $\hat\beta_{k,i}$.
+- $\hat V_{k,i}$ is the sampling estimate of $V_{k,i}.$
 - $\epsilon_k\in\mathbb{R}^{N_k}$ is the part of $y_k$ not determined by variants at the locus.  $\epsilon_k$ includes the effects of the environment and other loci.
 - $\sigma^2_k>0$ is the variance of the components of $\epsilon_k$.
 
+
+[//]: # (TODO: Add section at the end going from Bayes factor to approximate Bayes factor by substituting \hat V for V.)
 
 Our data generating model is:
 
@@ -35,7 +38,7 @@ $$
 
 
 
-We require $\epsilon_1$ and $\epsilon_2$ to be independent.  This requirement is usually satisfied by assuming that there are no overlapping participants between the two studies.
+We require $\epsilon_1$ and $\epsilon_2$ to be independent.  This requirement can be satisfied by assuming that there are no participants in common between the two studies.
 
 
 
@@ -48,7 +51,7 @@ Variant $i$ is called causal for trait $k$ if $\beta_{k,i}\ne 0$.  Use $\mathcal
 - $1$: The variant is causal for trait 2 only.
 - $12$: The variant is causal for both trait 1 and trait 2.
 
-Call $\mathcal{C}^Q$ the set of category vectors.  Each category vector assigns a causal status to each variant.  Assume the causal status of the $Q$ variants are independent and the probabilities of the four possibilities are $p_0,p_1,p_2,p_{1,2}$.
+Call $\mathcal{C}^Q$ the set of category vectors.  Each category vector assigns a causal status to each variant.  Assume the causal status of the $Q$ variants are independent and the probabilities of the four possibilities are $p_0,p_1,p_2,p_{12}$.
 
 The prior probability of category vector $c\in\mathcal{C}^Q$ is then
 
@@ -73,7 +76,7 @@ for some $\omega_k>0$.
 ## The single causal variant assumption
 
 
-Let $\mathcal{A}$ denote the event that at most one variant is causal for each of the two traits.  We next define the function $\overline{S}$, whose domain is the set of category vectors corresponding to $\mathcal{A}$.  Let $\overline{S}(c):=(S_1,S_2)$, where $S_1$ is the index of the causal variant for trait 1, or $0$ if trait $1$ has no causal variant, and $S_2$ is the index of the causal variant for trait $2$, or $0$ if trait $2$ has no causal variant. A pair $(S_1,S_2)$ is called a configuration. There are $(Q+1)^2$ configurations.
+Let $\mathcal{A}$ denote the event that at most one variant is causal for each of the two traits.  We next define the function $\overline{S}$, whose domain is the set of category vectors corresponding to $\mathcal{A}$.  Let $\overline{S}(c):=(S_1,S_2)$, where $S_1$ is the index of the causal variant for trait 1 or $0$ if trait $1$ has no causal variant, and $S_2$ is the index of the causal variant for trait $2$ or $0$ if trait $2$ has no causal variant. A pair $(S_1,S_2)$ is called a configuration. There are $(Q+1)^2$ configurations.
  
 Bayes factor colocalization operates conditional on  $\mathcal{A}$, the assumption that at most one variant is causal.  This assumption is unrealistic for some loci, but permits significant simplification.
 
@@ -134,7 +137,7 @@ $$
 \begin{align}
 &\frac{P(S|\mathcal{A})}{P(S^0|\mathcal{A})}\\
 &=\frac{P(S \cap \mathcal{A}) / P(\mathcal{A})}{P(S^0 \cap \mathcal{A})/ P(\mathcal{A})} &\text{def of conditional probability}\\
-&=\frac{P(S)}{P(S^0)}\\
+&=\frac{P(S)}{P(S^0)} &text{$S,S^0$ imply $\mathcal{A}$}\\
 &=\frac{P(S)}{p_0^Q} & \text{by (\ref{P_def}),}\\
 &=\begin{cases}
 1 & h=0\\
@@ -277,7 +280,8 @@ BF(i)&=\sqrt{1-r_i}\exp \left( \frac{r_i z_i^2}{2} \right). \label{bf_formula}
 $$
 
 
-**Proof of result**
+### Proof of result
+
 
 
 To prove this, first note that by $(\ref{dg_model})$ we have:
