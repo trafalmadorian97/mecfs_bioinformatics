@@ -326,7 +326,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-yaml-2.3.12-r45hddc5280_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-zigg-0.0.2-r45hfa9885e_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-zoo-1.9_0-r45hddc5280_1.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/rapidgzip-0.16.2-py313hbdba758_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/rapidgzip-0.17.0-py313hbdba758_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/re2-2026.12.08-hbf548d4_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/readline-8.3-h45f7bd0_2.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/rsync-3.5.2-h5202861_2.conda
@@ -6774,9 +6774,9 @@ packages:
   run_exports: {}
   size: 963710
   timestamp: 1796781462319
-- conda: https://conda.anaconda.org/conda-forge/linux-64/rapidgzip-0.16.2-py313hbdba758_1.conda
-  sha256: 4fd17fd56867890b0dfb37ea89128596096c0d44c3a54e40bf4c71b01e9884b4
-  md5: fd836c0b7ad5b1e5a168223d2af195c9
+- conda: https://conda.anaconda.org/conda-forge/linux-64/rapidgzip-0.17.0-py313hbdba758_0.conda
+  sha256: a3ccd9ddd2cf31a95a2ae0a40477425f224fc839e4cb03937f237d6b2b5f27ed
+  md5: c93196ae4af8803f4b053f1839ed17fd
   depends:
   - __glibc >=2.17,<3.0.a0
   - libgcc >=15
@@ -6788,8 +6788,8 @@ packages:
   purls:
   - pkg:pypi/rapidgzip?source=hash-mapping
   run_exports: {}
-  size: 899622
-  timestamp: 1795163666037
+  size: 1125346
+  timestamp: 1798056413998
 - conda: https://conda.anaconda.org/conda-forge/linux-64/re2-2026.12.08-hbf548d4_0.conda
   sha256: f8bf761bf60596c8a2800226e44a5761e6639b49cebe82c076cc70359df2d0d7
   md5: ffb2caff3550d48730619559a0726090
