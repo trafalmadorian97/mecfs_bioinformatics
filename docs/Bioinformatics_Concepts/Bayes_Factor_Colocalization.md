@@ -211,19 +211,34 @@ where we have defined $Z:=1+Q\rho_1 +Q\rho_2 +Q(Q-1)\rho_{1}\rho_2 + Q\rho_{1,2}
 
 ## Marginal GWAS regression coefficients
 
-By the principles of ordinary linear regression, the marginal GWAS regression coefficient $\hat\beta_{i}$ and its standard error $V_{i}$ are given by
+By the principles of ordinary linear regression, the marginal GWAS regression coefficient $\hat\beta_{i}$ is given by
 
 $$
 \begin{align}
-\hat\beta_{i}&=\frac{g_{i}^T y}{\lVert g_{i}\rVert^2}\\
-V_{i}&= \frac{\sigma^2}{\lVert g_{i}\rVert^2 } \label{v_rewrite}.
+\hat\beta_{i}&=\frac{g_{i}^T y}{\lVert g_{i}\rVert^2} \label{hat_beta_as_y}\\
+&=\frac{g_{i}^T(G\beta + \epsilon)}{\lVert g_{i}\rVert^2} & \text{from (dg_model)}\\
+&=\frac{g_{i}^TG\beta}{\lVert g_{i}\rVert^2}+ \frac{g_i^T\epsilon}{\lVert g_{i}\rVert^2}.
+\end{align} 
+$$
+
+Thus we have the population standard error $V_i$ is given by
+
+
+$$
+\begin{align}
+&V_{i}  \\ 
+&=\mathrm{Var}(\hat\beta_{i})\\
+&=\mathrm{Var}(\frac{g_i^T\epsilon}{\lVert g_{i}\rVert^2})\\
+&= \frac{1}{\lVert g_{i}\rVert^4} g_i^T \mathrm{Var}(\epsilon) g_i\\
+&=\frac{\lVert g_{i}\rVert^2 }{\lVert g_{i}\rVert^4} \sigma^2 \\
+&=\frac{\sigma^2}{\lVert g_{i}\rVert^2 } \label{v_rewrite}.
 \end{align}
 $$
 
 where we have suppressed $k$, the study-number subscript.
 
 
-Combining the above implies that 
+Combining $(\ref{hat_beta_as_y})$ and $(\ref{v_rewrite})$ implies that 
 
 
 $$
@@ -294,7 +309,7 @@ y | \{S=0 \} &\sim \mathcal{N}(0,\sigma^2 I).
 $$
 
 
-Now take the ratio of the densities of the two distributions.  We get
+Now take the ratio of the densities of the two distributions.  By the formula for the standard normal density, we get
 
 
 $$
