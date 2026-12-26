@@ -137,7 +137,7 @@ $$
 \begin{align}
 &\frac{P(S|\mathcal{A})}{P(S^0|\mathcal{A})}\\
 &=\frac{P(S \cap \mathcal{A}) / P(\mathcal{A})}{P(S^0 \cap \mathcal{A})/ P(\mathcal{A})} &\text{def of conditional probability}\\
-&=\frac{P(S)}{P(S^0)} &text{$S,S^0$ imply $\mathcal{A}$}\\
+&=\frac{P(S)}{P(S^0)} &\text{$S,S^0$ imply $\mathcal{A}$}\\
 &=\frac{P(S)}{p_0^Q} & \text{by (\ref{P_def}),}\\
 &=\begin{cases}
 1 & h=0\\
@@ -318,7 +318,7 @@ $$
 &=\exp\left( -\frac{1}{2\sigma^2}( \lVert y \rVert^2 - 2\beta_i y^T  g_i + \beta_i^2\lVert  g_i \rVert^2 -  \lVert  y \rVert^2)  \right)\\
 &=\exp\left( -\frac{1}{2\sigma^2}( \beta_i^2\lVert  g_i \rVert^2 - 2\beta_i y^T  g_i )  \right)\\
 &=\exp \left( \frac{\beta_i}{\sigma^2} y^T  g_i- \beta_i^2\frac{\lVert g_i \rVert^2}{2\sigma^2} \right)\\
-&=  \exp \left( \beta_i \hat \beta_i \sigma^2 \frac{1}{V_i\sigma^2} -\beta_i^2 \frac{1}{2V_i}\right) & \text{by (\ref{v_rewrite}) and (\ref{beta_rewrite})  }
+&=  \exp \left( \beta_i \hat \beta_i \sigma^2 \frac{1}{V_i\sigma^2} -\beta_i^2 \frac{1}{2V_i}\right) & \text{$g_i^Ty=\sigma^2\hat\beta_i/V_i$, $V_i=\sigma^2/\lVert g_i \rVert^2$ by (\ref{v_rewrite},\ref{beta_rewrite})  }
 \end{align}
 $$
 
@@ -374,7 +374,6 @@ $$
 as desired
 
 
-**end of proof**
 
 
 ## Interpreting the Bayes Factor
@@ -388,7 +387,7 @@ static_img_embed("docs/_figs/coloc_bf_vs_pvalue_diagram.svg",alt="image illustra
 
 Notable points from the plot:
 
-- In ratio of $\log\mathrm{BF}$ to $-\log p$ approaches 1 as sample size grows.
+- The ratio of $\log\mathrm{BF}$ to $-\log p$ approaches 1 as sample size grows.
 - However,  $\log\mathrm{BF}$ is not monotonic in $-\log p$.  Initially, $BF$ actually declines as $p$ shrinks.  This effect can be understood as follows: when the data provides evidence against the alternative hypothesis, the alternative hypothesis is more likely at a small sample size (when the data may be unreliable) than at a moderate sample size.
 - $\mathrm{BF}$ is not monotonic in $\hat\beta$.  This can be understood as an effect of the prior.  Very large values of $\hat\beta$ are downweighted by the prior.
 
