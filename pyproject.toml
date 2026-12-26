@@ -95,7 +95,7 @@ ty = ">=1.5.0,<1.5.1"
 actionlint = ">=1.7.12,<2"
 shellcheck = ">=0.11.0,<0.12"
 boto3 = ">=1.44.9,<2"
-rapidgzip = "==0.16.2"
+rapidgzip = "==0.17.0"
 indexed_gzip = "==1.10.3"
 zstandard = "==0.26.0"
 
