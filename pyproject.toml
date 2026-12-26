@@ -28,8 +28,6 @@ biostatistics = { path = ".", editable = true }
 setuptools = ">=80.10.1,<82"
 
 [tool.pixi.tasks]
-install-parquet-cli = { cmd = "bash -lc 'cargo install parquet@57.0.0 --features=cli --locked --root ${CONDA_PREFIX}'" }
-parquet-fromcsv = { cmd = "parquet-fromcsv" }
 install-mr = """
 mkdir -p r-libs && \
 Rscript -e "if (!requireNamespace('TwoSampleMR', quietly = TRUE)) install.packages('TwoSampleMR', repos=c('https://mrcieu.r-universe.dev', 'https://cloud.r-project.org'))"
@@ -52,7 +50,6 @@ env = { R_LIBS_USER = "r-libs", NO_MKDOCS_2_WARNING="1" }
 pysam = ">=0.24,<0.25" #pysam is used by gwaslab
 pixi-pycharm = ">=0.0.13,<0.0.14"
 pyarrow = ">=26,<27"
-rust = ">=1.100,<1.101"
 duckdb = ">=1.4.1,<2"
 # Required by mkdocs-bibtex: its PandocRegistry shells out to pandoc via pypandoc.
 # Currently dormant (we use SimpleRegistry), but it activates as soon as `csl_file`
