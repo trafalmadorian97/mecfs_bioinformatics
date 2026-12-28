@@ -9,6 +9,9 @@ from mecfs_bio.assets.gwas.asthma.han_et_al_2022.auxiliary.prevalence_info impor
 from mecfs_bio.assets.gwas.blood_pressure.keaton_et_al_diastolic.analysis.keaton_dbp_standard_analysis import (
     KEATON_DBP_STANDARD_ANALYSIS,
 )
+from mecfs_bio.assets.gwas.bmi.pulit_et_al_2018.analysis.pulit_bmi_standard_analysis import (
+    PULIT_ET_AL_2018_BMI_STANDARD_ANALYSIS,
+)
 from mecfs_bio.assets.gwas.c_reactive_protein.said_et_al.analysis.said_crp_standard_analysis import (
     SAID_ET_AL_EUR_CRP_SAMPLE_SIZE,
     SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS,
@@ -52,6 +55,11 @@ from mecfs_bio.assets.gwas.schizophrenia.pgc2022.auxiliary.prevalance_info impor
 )
 from mecfs_bio.assets.gwas.schizophrenia.pgc2022.processed.standard_analysis_sc_pgc_2022 import (
     SCH_PGC_2022_STANDARD_ANALYSIS,
+)
+from mecfs_bio.assets.gwas.sleep.portas_et_al_2026.analysis.portas_sleep_standard_analysis import (
+    PORTAS_SAMPLE_SIZE,
+    PORTAS_SLEEP_DURATION_STANDARD_ANALYSIS,
+    PORTAS_SLEEP_EFFICIENCY_STANDARD_ANALYSIS,
 )
 from mecfs_bio.assets.gwas.syncope.aegisdottir_et_al.auxiliary.prevelnce_info import (
     AEGISDOTTIR_SYNCOPE_PREVALENCE_INFO,
@@ -220,5 +228,20 @@ CT_LDSC_INITIAL_PARQUET_SOURCES: list[SumstatsSource] = [
         SAID_ET_AL_EUR_CRP_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
         alias="CRP",
         sample_info=QuantPhenotype(total_sample_size=SAID_ET_AL_EUR_CRP_SAMPLE_SIZE),
+    ),
+    SumstatsSource(
+        PULIT_ET_AL_2018_BMI_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
+        alias="BMI",
+        sample_info=QuantPhenotype(),
+    ),
+    SumstatsSource(
+        PORTAS_SLEEP_DURATION_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
+        alias="Sleep_duration",
+        sample_info=QuantPhenotype(total_sample_size=PORTAS_SAMPLE_SIZE),
+    ),
+    SumstatsSource(
+        PORTAS_SLEEP_EFFICIENCY_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
+        alias="Sleep_efficiency",
+        sample_info=QuantPhenotype(total_sample_size=PORTAS_SAMPLE_SIZE),
     ),
 ]
