@@ -46,6 +46,10 @@ from mecfs_bio.assets.gwas.migraine.uk_biobank_2025.analysis.uk_biobank_2025_mig
 from mecfs_bio.assets.gwas.multisite_pain.johnston_et_al.analysis.johnston_standard_analysis import (
     JOHNSTON_ET_AL_PAIN_STANDARD_ANALYSIS,
 )
+from mecfs_bio.assets.gwas.reaction_time.davies_et_al_2018.analysis.davies_reaction_time_standard_analysis import (
+    DAVIES_REACTION_TIME_SAMPLE_SIZE,
+    DAVIES_REACTION_TIME_STANDARD_ANALYSIS,
+)
 from mecfs_bio.assets.gwas.rheumtoid_arthritis.decode_seropositive.analysis.ra_seropositive_standard_analysis import (
     SEROPOSITIVE_RA_PREVALENCE_INFO,
     SEROPOSITIVE_RA_STANDARD_ANALYSIS,
@@ -243,5 +247,11 @@ CT_LDSC_INITIAL_PARQUET_SOURCES: list[SumstatsSource] = [
         PORTAS_SLEEP_EFFICIENCY_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
         alias="Sleep_efficiency",
         sample_info=QuantPhenotype(total_sample_size=PORTAS_SAMPLE_SIZE),
+    ),
+    SumstatsSource(
+        DAVIES_REACTION_TIME_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
+        alias="Reaction_time",
+        sample_info=QuantPhenotype(total_sample_size=DAVIES_REACTION_TIME_SAMPLE_SIZE),
+        pipe=ComputeSEPipe(),
     ),
 ]
