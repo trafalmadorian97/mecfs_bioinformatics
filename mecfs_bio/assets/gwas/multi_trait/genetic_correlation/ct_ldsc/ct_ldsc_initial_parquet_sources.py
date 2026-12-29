@@ -22,6 +22,10 @@ from mecfs_bio.assets.gwas.ebv_dna.nyeo_et_al.analysis.ebv_dna_standard_analysis
 from mecfs_bio.assets.gwas.educational_attainment.lee_et_al_2018.processed_gwas_data.lee_et_al_magma_task_generator import (
     LEE_ET_AL_2018_COMBINED_MAGMA_TASKS,
 )
+from mecfs_bio.assets.gwas.eosinophil_count.vuckovic_et_al_2020.analysis.vuckovic_eosinophil_count_standard_analysis import (
+    VUCKOVIC_EOSINOPHIL_COUNT_SAMPLE_SIZE,
+    VUCKOVIC_EOSINOPHIL_COUNT_STANDARD_ANALYSIS,
+)
 from mecfs_bio.assets.gwas.fibromyalgia.Kerrebijn_et_al.analysis.standard_analysis_kerrebijin_fibro import (
     KERREBIJN_ET_AL_FIBRO_STANDARD_ANALYSIS,
 )
@@ -243,5 +247,12 @@ CT_LDSC_INITIAL_PARQUET_SOURCES: list[SumstatsSource] = [
         PORTAS_SLEEP_EFFICIENCY_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
         alias="Sleep_efficiency",
         sample_info=QuantPhenotype(total_sample_size=PORTAS_SAMPLE_SIZE),
+    ),
+    SumstatsSource(
+        VUCKOVIC_EOSINOPHIL_COUNT_STANDARD_ANALYSIS.magma_tasks.parquet_file_task,
+        alias="Eosinophil_count",
+        sample_info=QuantPhenotype(
+            total_sample_size=VUCKOVIC_EOSINOPHIL_COUNT_SAMPLE_SIZE
+        ),
     ),
 ]
