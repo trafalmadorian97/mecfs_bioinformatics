@@ -16,8 +16,7 @@ mistakes, and make call sites self-documenting.
 ## Types
 
 - **Give distinct concepts distinct types internally.** Convert loosely typed inputs at the CLI,
-  API, or file boundary. For example, parse figure arguments in `tasks.py` and pass
-  `PurePath | AssetId` to `refresh_figure` so it never has to guess what a string means.
+  API, or file boundary. For example, parse string CLI arguments in `tasks.py` and pass the strongly typed result to the helper functions called by each task.
 - **Type a string parameter with a fixed set of values as a `Literal` alias**, defined once near
   the values and reused everywhere: `NanPolicy = Literal["raise", "ignore", "mean", "zero"]`.
 - **Avoid `Any` and `Callable[...]`.** Give an injected callable its full signature
