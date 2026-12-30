@@ -566,6 +566,65 @@ def pfig(c: Context) -> None:
     c.run(f"python {PULL_FIGURE_SCRIPT_PATH}")
 
 
+@task(
+    help={
+        "path": "Update one file relative to docs/_figs.",
+        "asset_id": "Update all files produced by this registered figure task.",
+        "publish": "Upload new blobs to GitHub and update the local manifest.",
+    }
+)
+def update_figure(
+    c: Context,
+    path: str | None = None,
+    asset_id: str | None = None,
+    publish: bool = False,
+) -> None:
+    """
+    Force a rebuild and refresh one figure in docs/_figs.
+
+    Supply exactly one of --path or --asset-id. For example, run
+    pixi r invoke update-figure --path liftover_chain_blocks.svg --publish
+    and commit any manifest changes to share the update.
+    """
+    from invoke.exceptions import Exit
+
+    from mecfs_bio.build_system.meta.asset_id import AssetId
+
+    figure: PurePath | AssetId
+    if path and asset_id is None:
+        figure = PurePath(path)
+    elif asset_id and path is None:
+        figure = AssetId(asset_id)
+    else:
+        raise Exit("Supply exactly one of --path or --asset-id.", code=1)
+
+    from mecfs_bio.figures.fig_constants import FIGURE_DIRECTORY
+    from mecfs_bio.figures.figure_task_list import ALL_FIGURE_TASKS
+    from mecfs_bio.figures.key_scripts.push_figures import push_figures
+    from mecfs_bio.figures.key_scripts.regenerate_figures import FIGURE_EXPORTER
+    from mecfs_bio.figures.key_scripts.update_figure import (
+        FigureSelectionError,
+        refresh_figure,
+    )
+
+    def publish_output(directory: Path) -> None:
+        push_figures(fig_dir=directory)
+
+    try:
+        refresh_figure(
+            figure=figure,
+            tasks=ALL_FIGURE_TASKS,
+            exporter=FIGURE_EXPORTER,
+            fig_dir=FIGURE_DIRECTORY,
+            publisher=publish_output if publish else None,
+        )
+    except FigureSelectionError as error:
+        raise Exit(str(error), code=1) from error
+    print(f"Updated {figure} in {FIGURE_DIRECTORY}.")
+    if publish:
+        print("Commit any changes to mecfs_bio/figures/figures_manifest.json.")
+
+
 @task()
 def publish_figures(c: Context) -> None:
     """
