@@ -38,7 +38,7 @@ def test_refresh_existing_file(tmp_path: Path) -> None:
     diagram = tmp_path / "diagram.svg"
     diagram.write_text("old")
     refresh_figure(
-        figure="diagram.svg",
+        figure=PurePath("diagram.svg"),
         tasks=[DIAGRAM, PLOTS],
         exporter=_Exporter(),
         fig_dir=tmp_path,
@@ -46,8 +46,10 @@ def test_refresh_existing_file(tmp_path: Path) -> None:
     assert diagram.read_text() == "fresh"
 
 
-@pytest.mark.parametrize("figure", ["plots", "plots/a.png"])
-def test_publish_only_selected_outputs(tmp_path: Path, figure: str) -> None:
+@pytest.mark.parametrize("figure", [AssetId("plots"), PurePath("plots/a.png")])
+def test_publish_only_selected_outputs(
+    tmp_path: Path, figure: PurePath | AssetId
+) -> None:
     plots = tmp_path / "plots"
     plots.mkdir()
     (plots / "stale.png").write_text("stale")
@@ -66,7 +68,7 @@ def test_publish_only_selected_outputs(tmp_path: Path, figure: str) -> None:
     )
     assert (plots / "a.png").read_text() == "fresh"
     assert (plots / "stale.png").read_text() == "stale"
-    if figure == "plots":
+    if figure == PLOTS.asset_id:
         assert published == [PurePath("plots/a.png"), PurePath("plots/b.png")]
         assert (plots / "b.png").read_text() == "fresh"
     else:
@@ -75,9 +77,19 @@ def test_publish_only_selected_outputs(tmp_path: Path, figure: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "figure", ["unknown", "plots/../diagram.svg", "plots/missing.png", "diagram"]
+    "figure",
+    [
+        AssetId("unknown"),
+        AssetId("plots/a.png"),
+        PurePath("plots"),
+        PurePath("plots/../diagram.svg"),
+        PurePath("plots/missing.png"),
+        AssetId("diagram"),
+    ],
 )
-def test_invalid_or_ambiguous_selection(tmp_path: Path, figure: str) -> None:
+def test_invalid_or_ambiguous_selection(
+    tmp_path: Path, figure: PurePath | AssetId
+) -> None:
     with pytest.raises(FigureSelectionError):
         refresh_figure(
             figure=figure,
