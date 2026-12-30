@@ -566,6 +566,50 @@ def pfig(c: Context) -> None:
     c.run(f"python {PULL_FIGURE_SCRIPT_PATH}")
 
 
+@task(
+    help={
+        "figure": "Registered asset ID or exact file path relative to docs/_figs.",
+        "publish": "Upload new blobs to GitHub and update the local manifest.",
+    }
+)
+def update_figure(c: Context, figure: str, publish: bool = False) -> None:
+    """
+    Force a rebuild and refresh one figure in docs/_figs.
+
+    An asset ID updates all files produced by that task. A file path
+    updates only that file. For example, run
+    pixi r invoke update-figure liftover_chain_blocks.svg --publish
+    and commit the manifest to share the update.
+    """
+    from invoke.exceptions import Exit
+
+    from mecfs_bio.figures.fig_constants import FIGURE_DIRECTORY
+    from mecfs_bio.figures.figure_task_list import ALL_FIGURE_TASKS
+    from mecfs_bio.figures.key_scripts.push_figures import push_figures
+    from mecfs_bio.figures.key_scripts.regenerate_figures import FIGURE_EXPORTER
+    from mecfs_bio.figures.key_scripts.update_figure import (
+        FigureSelectionError,
+        refresh_figure,
+    )
+
+    def publish_output(directory: Path) -> None:
+        push_figures(fig_dir=directory)
+
+    try:
+        refresh_figure(
+            figure=figure,
+            tasks=ALL_FIGURE_TASKS,
+            exporter=FIGURE_EXPORTER,
+            fig_dir=FIGURE_DIRECTORY,
+            publisher=publish_output if publish else None,
+        )
+    except FigureSelectionError as error:
+        raise Exit(str(error), code=1) from error
+    print(f"Updated {figure} in {FIGURE_DIRECTORY}.")
+    if publish:
+        print("Commit any changes to mecfs_bio/figures/figures_manifest.json.")
+
+
 @task()
 def publish_figures(c: Context) -> None:
     """
