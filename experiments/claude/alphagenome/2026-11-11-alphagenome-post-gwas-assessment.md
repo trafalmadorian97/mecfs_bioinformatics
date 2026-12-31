@@ -25,13 +25,62 @@ change little.
   - the TraitGym complex-trait benchmark.
 
   Indels are excluded. **The released version is filtered by effect size**, so in effect it is a set
-  of variant→gene→cell-type calls with a predicted direction, not dense scores.
+  of variant→gene→cell-type calls with a predicted direction, not dense scores. The subsection
+  "What “scored” means in the GWAS panel" below explains what a score is.
 - **AG2 enhancer–gene (E2G) atlas:** distal enhancer–gene links across 640 primary single-cell
   conditions for 39,323 GENCODE v46 genes. It is on the same downloads page
   (https://deepmind.google.com/science/alphagenome/downloads).
 - **AG1 Atlas:** dense precomputed effects for all ~9B possible hg38 SNVs plus >100M biobank indels,
   across 11 modalities. It adds the AVI (AlphaGenome Variant Impact) summary score and genome-wide
   motif maps. It is available through the API and https://alphagenome.google/atlas.
+
+### What "scored" means in the GWAS panel
+
+A panel score is the predicted effect of one SNV on the expression of one gene in one condition.
+There is no single number per variant. The AG2 preprint defines it in the Methods sections
+"Variant scoring", "GWAS panel" and "Definition of called variants".
+
+- **Unit of scoring.** The unit is a triple of variant, gene and condition. The genes are the
+  GENCODE v46 protein-coding genes near the variant; the single-cell expression head predicts every
+  annotated gene in the 1 Mb input window.
+- **Computation.** AG2 takes the 1 Mb of hg38 sequence centred on the SNV and runs it twice, once
+  with the REF allele and once with the ALT allele, conditioned on the chosen condition. Its
+  single-cell gene expression head outputs a scalar predicted expression level, in CPM (counts per
+  million), for each gene in the window.
+- **The score.** The score is the natural-log fold change between alleles:
+
+  Δexpr = ln(ŷ_ALT + 0.001) − ln(ŷ_REF + 0.001),
+
+  where ŷ_ALT and ŷ_REF are the predicted CPM of the gene with each allele. It is signed relative to
+  the ALT allele, so a positive score means ALT is predicted to raise expression. A score of 0.1 is
+  about a 10% change.
+- **Expression level.** For each triple the authors also recorded the gene's predicted expression,
+  log(CPM + 1), for whichever allele is expressed more. A large fold change on a gene the condition
+  barely expresses is not meaningful, so this level is used as a second filter.
+- **Output channels.** The single-cell expression head has 14 output channels. They cover the
+  combinations of assay chemistry and processing pipeline (for example 10x 3′ and 10x 5′),
+  suspension type (whole cell or nuclei) and strand. A gene is read only from channels on its own
+  strand. So one triple has several candidate scores, one per compatible channel. The channels
+  differ because, for example, nuclear RNA is enriched for nascent transcripts and 3′ and 5′ kits
+  capture opposite ends of the molecule.
+- **Calls.** A triple is *called* if at least one channel has |Δexpr| > 0.1 and log(predicted
+  CPM + 1) > 1.5. When several channels pass, the authors keep the one with the largest |Δexpr|.
+  That channel also fixes the sign. The thresholds were calibrated on TenK10K single-cell eQTLs and
+  gave about 280-fold enrichment for fine-mapped eQTLs over background variants.
+  - The paper does not say whether "the condition's channels" means all 14 predicted channels or
+    only those with training data for that condition.
+- **Size and sparsity.** Per SNV the full output is 510 conditions × nearby genes × compatible
+  channels, many billions of numbers in total. Only 134,813 of the 6,822,130 analysed SNVs (about
+  2%) were called for at least one gene in at least one condition, giving 152,849 variant–gene
+  calls.
+- **What is released.** The download page has one 3.2 GB zip, alphagenome2_predictions.zip,
+  holding both these scores and the E2G atlas. Per Data availability it contains "single-cell
+  expression variant effect scores … filtered … on the basis of effect sizes". So for a panel SNV,
+  having no row means it fell below the filter, not that its effect is exactly zero. Figure 5c calls
+  the panel "multimodal", but only expression scores are analysed or released; for accessibility or
+  splicing effects use the API or the AG1 Atlas.
+  - Not checked: the exact columns and filter cutoffs of the released files. A ranged request to the
+    zip without signing in returned HTTP 500.
 
 ## What the papers support
 

@@ -21,6 +21,17 @@ store behave.
   `mecfs_bio/analysis/runner/default_runner.py` or `tasks.py`, and passed into `build_system` code
   as a parameter.
 
+## Task isolation and static graphs
+
+- **Each Task must write only inside its own `scratch_dir`.** This includes temporary files,
+  checkpoints and files written by subprocesses. The runner publishes the completed asset.
+  If restarting a long Task would be costly, split the work into independently cached Tasks.
+- **Define the full Task graph before invoking the build system once.** Declare every Task and
+  dependency up front. Never run a first build to discover which Tasks or dependencies to
+  create for a second build. For example, if the item count is unknown until runtime, declare
+  a fixed number of batch Tasks. An upstream Task can assign items to those batches, and each
+  batch Task can process its share or emit an empty result.
+
 ## Writing a Task
 
 - **`.create()` derives identifying metadata from its inputs.** Don't accept `trait`, `project`,
