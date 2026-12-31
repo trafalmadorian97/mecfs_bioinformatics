@@ -1,0 +1,48 @@
+/* Keep Material's disclosure arrow and theme colours. */
+.md-typeset .math-environment {
+  background: transparent;
+  border: none;
+  border-inline-start: .12rem solid var(--md-default-fg-color--lighter);
+  border-radius: 0;
+  box-shadow: none;
+  font-size: inherit;
+  padding-inline: .8rem;
+  scroll-margin-top: 4rem;
+}
+
+.md-typeset .math-environment > :is(.admonition-title, summary) {
+  background: transparent;
+  border: none;
+  font-style: normal;
+  margin: 0;
+  padding: .25rem 1.5rem .25rem 0;
+}
+
+.md-typeset .math-environment > :is(.admonition-title, summary)::before {
+  display: none;
+}
+
+.md-typeset .math-environment:is(.theorem, .proposition, .lemma, .corollary) {
+  font-style: italic;
+}
+
+.md-typeset .math-environment.definition {
+  border-color: var(--md-accent-fg-color);
+}
+
+.md-typeset .math-environment.proof {
+  border: none;
+  font-style: normal;
+  padding-inline-start: 0;
+}
+
+.md-typeset .math-environment.proof > :is(.admonition-title, summary) {
+  font-style: italic;
+  font-weight: normal;
+}
+
+.md-typeset .math-environment.proof:is(div, [open])::after {
+  content: "□";
+  display: block;
+  text-align: end;
+}
