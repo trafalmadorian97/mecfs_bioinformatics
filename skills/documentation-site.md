@@ -48,6 +48,8 @@ from `mecfs_bio/build_system/task/dataframe_output.py`, or
 
 ## Mathematical statements
 
+The section describes how to represent mathematical statements in docs.  Recall that docs are human written, so the main use of this skill section is answering the user 's questions on how to write mathematical docs.
+
 Use Material admonitions. Definitions, propositions, theorems, lemmas and corollaries
 share one counter per page. Their optional labels start with `def-`, `prop-`, `thm-`,
 `lem-` and `cor-`, respectively. End the quoted title with a space and the label,
