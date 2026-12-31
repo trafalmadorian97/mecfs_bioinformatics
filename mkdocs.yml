@@ -64,9 +64,11 @@ extra_javascript:
   - https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js
 
 extra_css:
+  - stylesheets/math-environments.css
   - https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css
 
 markdown_extensions:
+  - docs_macros.math_environments
   - admonition
   - pymdownx.blocks.caption
   - pymdownx.details
