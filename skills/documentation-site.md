@@ -45,3 +45,35 @@ Write docs-facing parquet tables with zstd compression and byte-stream-split flo
 from `mecfs_bio/build_system/task/dataframe_output.py`, or
 `ParquetOutFormat(ParquetWriteOptions(byte_stream_split_floats=True))` where a Task takes an
 `OutFormat`. Don't call `pl.DataFrame.write_parquet` directly for these.
+
+## Mathematical statements
+
+The section describes how to represent mathematical statements in docs.  Recall that docs are human written, so the main use of this skill section is answering the user 's questions on how to write mathematical docs.
+
+Use Material admonitions. Definitions, propositions, theorems, lemmas and corollaries
+share one counter per page. Their optional labels start with `def-`, `prop-`, `thm-`,
+`lem-` and `cor-`, respectively. End the quoted title with a space and the label,
+or put just the label in quotes. Use letters, digits, hyphens and underscores in the
+name, starting with a letter or digit.
+
+```markdown
+See [#prop-positive].
+
+!!! definition "Square #def-square"
+
+    A square is a number of the form $x^2$ for real $x$.
+
+!!! proposition "Nonnegativity #prop-positive"
+
+    Every square is nonnegative.
+
+??? proof
+
+    By [#def-square], the two factors have the same sign or are both zero.
+```
+
+Use `!!! proof` for a visible proof, `??? proof` for a collapsed proof or `???+ proof`
+for one that starts open. Proofs are unnumbered and get an automatic end mark.
+References work in either direction on the same page. Duplicate labels and unresolved
+references fail the build. Use square brackets for references because BibTeX handles
+at-sign citations, and avoid braces around labels because Jinja treats them as comments.
