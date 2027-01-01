@@ -1,5 +1,17 @@
 # Mathematical derivations
 
+## Structure of mathematical notes
+
+**Prefer a definition–proposition–proof structure for the main results.**
+Introduce the mathematical objects in a definition. State the assumptions and
+conclusion together in a proposition so the reader knows what the proof will
+establish. Then give the proof, showing the algebra that connects the steps.
+
+Use short passages of prose to motivate the definitions and explain what each
+result means in the problem at hand.
+
+## Matrices
+
 **Whenever you introduce a matrix, explain what its rows and columns represent.** Give
 the meaning of a typical entry alongside the dimensions. This applies to every matrix in a
 worked example, including square matrices where both axes index the same quantities.
