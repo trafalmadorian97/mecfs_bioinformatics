@@ -38,12 +38,12 @@ def test_as_1d_float_array_rejects_2d() -> None:
 
 
 def test_validate_equal_length_passes() -> None:
-    validate_equal_length(a=np.array([1, 2]), b=np.array([3, 4]))
+    validate_equal_length(a=np.array([1.0, 2.0]), b=np.array([3.0, 4.0]))
 
 
 def test_validate_equal_length_raises() -> None:
     with pytest.raises(ValueError, match="equal length"):
-        validate_equal_length(a=np.array([1, 2]), b=np.array([3]))
+        validate_equal_length(a=np.array([1.0, 2.0]), b=np.array([3.0]))
 
 
 # --- weighted_mean ---
